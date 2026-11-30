@@ -167,6 +167,22 @@ export default {
       h1: 'Artikel',
       be: 'The item catalog: browse, search and filter all items — also by barcode or order number.',
       neu: 'Neuer Artikel',
+      nachweisDrucken: 'Nachweis drucken (PDF)',
+      nachweis: {
+        titel: 'Artikel-Nachweis',
+        datum: 'Datum: {zeit}',
+        version: 'Version des Tools: {version}',
+        standort: 'Bestand und Mindestbestand: {name}',
+        anzahl: 'Anzahl Artikel: {n}',
+        fusszeile: '{zeit} · Castel {version} · Seite {seite} von {gesamt}',
+        spalten: {
+          titel: 'Artikel',
+          artikelnummer: 'Artikelnummer',
+          id: 'Interne ID',
+          bestand: 'Bestand',
+          mindestbestand: 'Mindestbestand',
+        },
+      },
       suche: 'Suche (Titel, Typ, Bestellnummer)',
       filter: {
         typ: 'Typ',

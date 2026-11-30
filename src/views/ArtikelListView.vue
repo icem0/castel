@@ -161,6 +161,30 @@ function bestandBenotigtAufmerksamkeit(artikelId: string, standortId: string): b
   return false
 }
 
+// Proof printout: exports the currently filtered/sorted list, figures of the
+// main warehouse (stock + minimum stock).
+const druckt = ref(false)
+async function druckeNachweis(): Promise<void> {
+  const sl = standardStandort.value
+  if (!sl || druckt.value) return
+  druckt.value = true
+  try {
+    const { downloadNachweisPdf } = await import('../services/artikel/nachweis-pdf')
+    await downloadNachweisPdf({
+      standortName: sl.name,
+      zeilen: zeilen.value.map((a) => ({
+        titel: a.titel,
+        artikelnummer: a.bestellnummer,
+        id: a.id,
+        bestand: buchungStore.getBestand(a.id, sl.id),
+        mindestbestand: mindestbestandStore.wertFuer(a.id, sl.id),
+      })),
+    })
+  } finally {
+    druckt.value = false
+  }
+}
+
 const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
   { value: 'verfuegbar', labelKey: 'view.artikel.status.verfuegbar' },
   { value: 'reserviert', labelKey: 'view.artikel.status.reserviert' },
@@ -177,6 +201,15 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
       <h1>{{ t('view.artikel.h1') }}</h1>
       <InfoHint :text="t('view.artikel.be')" />
       <div class="head-actions">
+        <button
+          v-if="standardStandort"
+          type="button"
+          class="btn"
+          :disabled="zeilen.length === 0 || druckt"
+          @click="druckeNachweis"
+        >
+          {{ t('view.artikel.nachweisDrucken') }}
+        </button>
         <RouterLink to="/etiketten" class="btn">{{ t('view.barcode.h1') }}</RouterLink>
         <RouterLink v-if="auth.hat('artikel.schreiben')" to="/artikel/neu" class="btn primary">{{
           t('view.artikel.neu')
