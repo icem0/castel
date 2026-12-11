@@ -252,7 +252,41 @@ castel-backup-<stamp>.zip
 
 Der Server prüft Exit-Code **und** Byte-Größe des Dumps. Ein fehlgeschlagener oder leerer Dump macht das Backup ungültig; solche ZIPs werden in der Liste als unbrauchbar markiert und lassen sich nicht einspielen.
 
-### Restore
+### Kopie außer Haus
+
+Ein Backup, das nur auf demselben Server wie die Datenbank liegt, überlebt keinen Plattenausfall. Optional kopiert der Server jedes Backup (Cron und „Jetzt im Backup-Ordner ablegen“) in einen S3-kompatiblen Bucket (AWS S3, Backblaze B2, Hetzner Object Storage, Wasabi, MinIO). Dazu in der `.env` setzen und `docker compose up -d` ausführen:
+
+```env
+BACKUP_S3_ENDPOINT=https://s3.eu-central-1.amazonaws.com
+BACKUP_S3_BUCKET=mein-castel-backup
+BACKUP_S3_REGION=eu-central-1
+BACKUP_S3_ACCESS_KEY_ID=...
+BACKUP_S3_SECRET_ACCESS_KEY=...
+BACKUP_S3_PREFIX=castel/
+BACKUP_S3_KEEP=14
+```
+
+Im Bucket bleiben die neuesten `BACKUP_S3_KEEP` Backups, ältere werden gelöscht (nur Dateien `castel-backup-*.zip` unter dem Präfix). Die Backup-Seite zeigt, wann die letzte Kopie außer Haus gelang oder warum sie scheiterte. Ohne Ziel erinnert sie daran, wenn seit 7 Tagen kein Backup heruntergeladen wurde.
+
+### Restore Schritt für Schritt
+
+**Auf demselben Server** (z. B. nach versehentlich gelöschten Daten):
+
+1. *Einstellungen → Daten → Backup & Restore* öffnen.
+2. In der Backup-Liste das gewünschte Backup wählen und „Einspielen“ klicken, zweimal bestätigen.
+3. Warten, bis „Restore abgeschlossen“ erscheint. Das Gerät baut seinen lokalen Stand neu auf, die anderen Geräte folgen beim nächsten Sync.
+
+**Auf einem neuen Server** (alter Server verloren):
+
+1. Castel wie unter *Installation* aufsetzen. Die `.env` mit **denselben** Werten für `JWT_SECRET`, `DB_PASSWORD` und `CORS_ORIGIN` wie vorher anlegen (die `.env` ist nicht im Backup).
+2. `docker compose up -d`, im Browser das Setup-Formular mit einem vorläufigen Admin ausfüllen.
+3. Das Backup-ZIP besorgen: heruntergeladene Datei oder aus dem Bucket (z. B. `aws s3 cp s3://mein-castel-backup/castel/castel-backup-<stempel>.zip .` oder über die Weboberfläche des Anbieters).
+4. *Backup & Restore → Backup aus Datei einspielen*, ZIP hochladen, bestätigen.
+5. Nach dem Restore mit einem Konto aus dem Backup anmelden. Der vorläufige Admin bleibt erhalten, falls er im Backup fehlt, und kann gelöscht werden.
+
+Dass Backup und Restore zusammenpassen, prüft ein Integrationstest in der CI bei jedem PR: Er erzeugt ein Backup, spielt es in eine frische Datenbank ein und vergleicht die Zeilenzahl jeder Tabelle (`server/src/admin/__tests__/restore-probe.integration.test.ts`).
+
+### Restore-Details
 
 In der Backup-Liste auf den roten „Einspielen“-Button des gewünschten Backups klicken. **Der API-Service muss nicht gestoppt werden** — der Restore läuft im laufenden API-Prozess, und währenddessen sind die Sync-Endpunkte (`/api/sync/push`, `/api/sync/snapshot`) gesperrt (HTTP 503). Ein gleichzeitiger Push würde sonst den Vor-Restore-Stand in die frisch eingespielten Tabellen zurückschreiben. Die Clients warten und pushern nach dem Restore erneut.
 

@@ -14,6 +14,8 @@
 export const INTERN_EINSTELLUNGS_KEYS: readonly string[] = [
   'sync.forceAt',
   'backup.lastSlot',
+  'backup.extern.letzter',
+  'backup.letzterDownload',
   'server.restoreEpoch',
   'server.updateState',
   'inventur.sichtbarAb',

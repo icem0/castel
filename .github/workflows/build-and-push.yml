@@ -105,6 +105,22 @@ jobs:
         working-directory: server
         run: npm run typecheck
 
+      # pg_dump/pg_restore must match the server major (16), like the
+      # API image (ARG PG_MAJOR=16). A newer client writes settings such as
+      # transaction_timeout that a 16 server rejects on restore; the
+      # restore probe test catches exactly that.
+      - name: Postgres-16-Client
+        run: |
+          if [ ! -x /usr/lib/postgresql/16/bin/pg_dump ]; then
+            # Not in the runner's Ubuntu release: use the official PGDG repo.
+            sudo apt-get update -q
+            sudo apt-get install -y -q postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y -q postgresql-client-16
+          fi
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          /usr/lib/postgresql/16/bin/pg_dump --version
+
       - name: Migrate test database
         working-directory: server
         # The migrate script imports the config module, which validates

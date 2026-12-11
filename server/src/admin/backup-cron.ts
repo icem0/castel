@@ -28,6 +28,7 @@ import {
 } from './backup.js'
 import { tagesSlotFuer } from './backup-cron-slot.js'
 import { config } from '../config/config.js'
+import { sichereExtern } from './backup-extern.js'
 
 let _interval: ReturnType<typeof setInterval> | null = null
 let _letzterLauf: Date | null = null
@@ -115,6 +116,7 @@ export async function runOnce(log: FastifyBaseLogger, keepCopies: number): Promi
       '[backup-cron] fertig',
     )
     _letzterVersuch = { ok: true, filename }
+    await sichereExtern(pfad, filename, log)
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e)
     // Unvollstaendige ZIP loeschen — sie wuerde sonst in der Liste

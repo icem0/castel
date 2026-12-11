@@ -53,6 +53,14 @@ import {
   type RestoreErgebnis,
   type SyncWaitOpts,
 } from './backup.js'
+import {
+  leseExternStatus,
+  leseLetztenDownload,
+  merkeDownload,
+  s3ZielAusConfig,
+  sichereExtern,
+} from './backup-extern.js'
+import { backupCronStatus } from './backup-cron.js'
 import { mitRestoreSperre } from './restore-lock.js'
 import { config } from '../config/config.js'
 
@@ -114,6 +122,9 @@ async function fuehreBackupDurch(jobId: string, log: { info: (...a: unknown[]) =
     const geloescht = await rotiereAlteBackups(settings.keepCopies)
     job.status = 'done'
     job.filename = filename
+    // Offsite copy runs after the job is reported done: the local backup
+    // is complete, a slow or failing upload must not hold it back.
+    void sichereExtern(pfad, filename, log)
     log.info(
       { filename, bytes: result.bytes, dumpBytes: result.dumpBytes, geloescht },
       '[backup] run fertig (asynchron)',
@@ -234,6 +245,32 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
       await schreibeBackupSettings(parsed.data)
       const s = await leseBackupSettings()
       return reply.send(s)
+    },
+  )
+
+  // ---------- Status: local cron, offsite copy, last download ----------
+
+  app.get(
+    '/api/admin/backup/zustand',
+    { preHandler: app.requireAdmin },
+    async (_req, reply) => {
+      const ziel = s3ZielAusConfig()
+      return reply.send({
+        cron: backupCronStatus(),
+        extern: ziel
+          ? {
+              konfiguriert: true,
+              // Never the keys: host, bucket and prefix are enough to
+              // recognise the target.
+              host: new URL(ziel.endpoint).host,
+              bucket: ziel.bucket,
+              prefix: ziel.prefix,
+              keep: ziel.keep,
+            }
+          : { konfiguriert: false },
+        externLetzter: await leseExternStatus(),
+        letzterDownload: await leseLetztenDownload(),
+      })
     },
   )
 
@@ -481,6 +518,9 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
       } catch {
         return reply.code(404).send({ code: 'NOT_FOUND' })
       }
+      await merkeDownload().catch((e: unknown) =>
+        req.log.warn({ err: e }, '[backup] Download-Zeitpunkt nicht gespeichert'),
+      )
       reply.header('Content-Type', 'application/zip')
       reply.header('Content-Disposition', `attachment; filename="${name}"`)
       reply.header('Content-Length', String(size))

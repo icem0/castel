@@ -1207,6 +1207,23 @@ export default {
       intro:
         'The server (Postgres + photos) is the source of truth. The client is transient. Backups are produced server-side — either as direct download, as a stored file in the backup volume, or via cron job.',
       fehler: 'Error',
+      zustand: {
+        externFehler: 'The offsite copy failed on {zeit}: {fehler}',
+        nieHeruntergeladen:
+          'There is no copy outside the server. Without an offsite target, download a backup regularly and keep it elsewhere.',
+        downloadAlt:
+          'The last downloaded backup is {tage} days old. Without an offsite target, download a backup regularly.',
+        lokal: 'Last scheduled backup',
+        extern: 'Offsite copy',
+        download: 'Last download',
+        ok: 'succeeded, {zeit}',
+        fehlgeschlagen: 'failed: {fehler}',
+        keinCronLauf: 'no run since start',
+        externAus: 'not set up (BACKUP_S3_* in .env)',
+        externNochNie: 'no upload yet',
+        vorTagen: '{tage} days ago',
+        nie: 'never',
+      },
       laeuft: 'running …',
       aktualisieren: 'Refresh',
       runH2: 'Create backup',

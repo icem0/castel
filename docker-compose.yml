@@ -104,6 +104,14 @@ services:
       # Backups). Mount auf das Volume 'backups-data'.
       BACKUP_DIR: /var/lib/castel/backups
       BACKUP_MAX_FILE_BYTES: ${BACKUP_MAX_FILE_BYTES:-524288000}
+      # Optionale Kopie außer Haus (S3-kompatibel). Leer = aus.
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-castel/}
+      BACKUP_S3_KEEP: ${BACKUP_S3_KEEP:-14}
       FOTOS_MAX_BYTES: ${FOTOS_MAX_BYTES:-524288}
       FOTOS_MAX_PER_ARTIKEL: ${FOTOS_MAX_PER_ARTIKEL:-5}
       RATE_LIMIT_LOGIN_MAX: ${RATE_LIMIT_LOGIN_MAX:-5}
