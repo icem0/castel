@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../components/AppIcon.vue'
 import InfoHint from '../components/InfoHint.vue'
 // MindestbestandPanelView: Liste der offenen/erledigten Alarme,
 // sortiert nach `erstelltAm` (neueste zuerst). Pro (Artikel, Standort)
@@ -170,7 +171,7 @@ function formatDatum(iso: string): string {
                   :target="ziel(z)!.mailto ? undefined : '_blank'"
                   rel="noopener noreferrer"
                 >
-                  🛒 {{ t('view.mindestbestand.jetztBestellen') }}
+                  <AppIcon name="warenkorb" />{{ t('view.mindestbestand.jetztBestellen') }}
                 </a>
                 <button
                   v-if="auth.hat('akkutausch.verwalten') && z.offen"
@@ -181,13 +182,15 @@ function formatDatum(iso: string): string {
                   @click="bestellung.umschalten(z)"
                 >
                   <template v-if="bestellung.istBestellt(z)">
-                    ✓ {{ t('view.mindestbestand.statusBestellt') }} ·
+                    <AppIcon name="check" />{{ t('view.mindestbestand.statusBestellt') }} ·
                     {{ bestellung.kuerzel(z) }}
                   </template>
-                  <template v-else> ○ {{ t('view.mindestbestand.statusBestellt') }} </template>
+                  <template v-else>
+                    <AppIcon name="offen" />{{ t('view.mindestbestand.statusBestellt') }}
+                  </template>
                 </button>
                 <span v-else-if="bestellung.istBestellt(z)" class="bestellt-marker">
-                  ✓ {{ t('view.mindestbestand.statusBestellt') }} ·
+                  <AppIcon name="check" />{{ t('view.mindestbestand.statusBestellt') }} ·
                   {{ bestellung.kuerzel(z) }}
                 </span>
               </div>

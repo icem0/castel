@@ -70,7 +70,7 @@ const { t } = useI18n()
 }
 
 .bedarf-link:hover .bedarf-titel {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .bedarf-meta,

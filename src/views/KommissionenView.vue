@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../components/AppIcon.vue'
 import InfoHint from '../components/InfoHint.vue'
 // Kommissionen-Verwaltung (Admin-only).
 //
@@ -180,7 +181,7 @@ onBeforeUnmount(() => {
             :title="idx === 0 ? t('view.kommissionen.istOben') : t('view.kommissionen.nachOben')"
             @click="hoch(name)"
           >
-            ↑
+            <AppIcon name="pfeilHoch" />
           </button>
           <button
             type="button"
@@ -192,7 +193,7 @@ onBeforeUnmount(() => {
             "
             @click="runter(name)"
           >
-            ↓
+            <AppIcon name="pfeilRunter" />
           </button>
           <button
             type="button"

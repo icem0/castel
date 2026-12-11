@@ -456,6 +456,8 @@ export default {
         info: {
           account:
             'Your personal account: display name, language and design. Takes effect immediately, only for you.',
+          erscheinung:
+            'Akzentfarbe, Hintergrund und Farbverlauf für dieses Gerät — mit Lesbarkeits-Prüfung.',
           passwortAendern: 'Change the password of your own account.',
           ersteSchritte:
             'Help & first steps: how the app works, installing it as an app and what to do in case of problems.',
@@ -490,7 +492,51 @@ export default {
         },
       },
     },
+    erscheinung: {
+      h1: 'Farben & Hintergrund',
+      be: 'Akzentfarbe, Hintergrundfarbe und Farbverlauf dieses Geräts. Wirkt sofort und offline; Lesbarkeit wird automatisch geprüft.',
+      lokalHinweis:
+        'Gilt für dieses Gerät. Hell/Dunkel bleibt eine Konto-Einstellung und wird synchronisiert.',
+      modus: 'Grund-Design',
+      akzent: 'Akzentfarbe',
+      akzentHint: 'Für Buttons, Links, aktive Menüpunkte und Symbole.',
+      akzentStandard: 'Standard (Indigo)',
+      hintergrund: 'Hintergrundfarbe',
+      hintergrundHint:
+        'Karten, Rahmen und Schrift werden passend dazu abgeleitet. Ein heller Hintergrund schaltet die Seite auf helle Flächen.',
+      hintergrundStandard: 'Standard (folgt Hell/Dunkel)',
+      eigeneFarbe: 'Eigene Farbe',
+      farbeWaehlen: 'Farbe {farbe} wählen',
+      verlauf: 'Farbverlauf im Hintergrund',
+      verlaufAn: 'Farbverlauf anzeigen',
+      verlaufFarbe: 'Zweite Farbe',
+      verlaufWinkel: 'Richtung',
+      verlaufWinkelWert: '{grad}°',
+      verlaufArt: 'Form',
+      arten: { linear: 'Linear', radial: 'Von oben (radial)' },
+      vorschau: 'Vorschau',
+      vorschauTitel: 'Akku 18V 5,0Ah',
+      vorschauText: 'Bestand 12 · Mindestbestand 4',
+      vorschauButton: 'Buchen',
+      vorschauLink: 'Details ansehen',
+      kontrast: 'Lesbarkeit',
+      pruefung: {
+        text: 'Text auf Hintergrund und Karten',
+        textVerlauf: 'Text auf der zweiten Verlaufsfarbe',
+        akzent: 'Akzentfarbe auf dem Hintergrund',
+        akzentButton: 'Schrift auf Akzent-Buttons',
+      },
+      kontrastWert: '{wert} : 1 (mind. {ziel} : 1)',
+      ok: 'gut lesbar',
+      schlecht: 'schlecht lesbar',
+      akzentAngepasst:
+        'Die Akzentfarbe wurde für die Lesbarkeit leicht aufgehellt bzw. abgedunkelt.',
+      verlaufAnpassen: 'Verlaufsfarbe lesbar machen',
+      zuruecksetzen: 'Alles zurücksetzen',
+      zurueckgesetzt: 'Farben zurückgesetzt.',
+    },
     account: {
+      farbenLink: 'Farben & Hintergrund anpassen',
       h1: 'Account',
       be: 'Personal settings of your account: display name, language and design. All only for you, effective immediately.',
     },

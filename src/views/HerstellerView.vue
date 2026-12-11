@@ -306,7 +306,7 @@ function webHref(web: string): string {
   padding: 0.1rem 0.4rem;
   border-radius: calc(var(--radius-sm) - 2px);
   background: var(--accent-bg);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 0.78rem;
   font-weight: 600;
 }

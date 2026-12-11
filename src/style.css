@@ -1,13 +1,59 @@
 /* castel · Design-System
  *
- * Werkstatt-Look: dunkler Hintergrund, hoher Kontrast, kompakte Abstände.
- * Indigo/Teal als Akzentfarbe. System-Font (kein Webfont-Bundle).
+ * Werkstatt-Look: ruhige Flächen, hoher Kontrast, kompakte Abstände, eine
+ * Akzentfarbe. System-Font (kein Webfont-Bundle, offline-first).
  *
- * Theme-Steuerung über das `data-theme`-Attribut auf <html>:
+ * Token layers (change values here, never hard-code them in components):
+ *   1. Colour tokens   --bg-*, --text-*, --border*, --accent*, status colours
+ *   2. Scale tokens    --space-*, --radius-*, --fs-*, --icon-*
+ *   3. Elevation       --shadow-*
+ *
+ * Colour tokens come in two base designs keyed off `data-theme` on <html>:
  *   - data-theme="dark"  → Werkstatt-Look (Default)
  *   - data-theme="light" → helles Layout
- *   - ohne Attribut       → System-Präferenz
+ *   - no attribute        → follows the system preference
+ * The user's appearance settings (accent, background, gradient) override the
+ * colour tokens as inline custom properties on <html> — see `src/theme.ts`
+ * and `src/domain/erscheinung.ts`. Components therefore only ever read
+ * tokens; `--accent-text` (accent as text, 4.5:1) and `--on-accent` (text on
+ * an accent fill) are contrast-checked there.
  */
+
+:root {
+  /* Spacing: 4px base grid */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  /* Radii: small controls < cards < sheets/dialogs */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Type scale (major second, 15px base) */
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.85rem;
+  --fs-base: 1rem;
+  --fs-md: 1.125rem;
+  --fs-lg: 1.3rem;
+  --fs-xl: 1.6rem;
+  --fs-num: 2rem;
+
+  /* Icons (see src/domain/icons.ts for the drawing rules) */
+  --icon-size: 1.2em;
+  --icon-stroke: 1.75;
+
+  --control-h: 2.5rem;
+  --focus-ring: 0 0 0 3px var(--accent-bg), 0 0 0 1px var(--accent);
+
+  --sans: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
 
 :root,
 :root[data-theme='dark'] {
@@ -24,9 +70,12 @@
   --text-strong: #f4f6fa;
 
   --accent: #6366f1;
+  --accent-text: #8b8ef6;
   --accent-hover: #7c7ff5;
-  --accent-bg: rgba(99, 102, 241, 0.12);
+  --accent-bg: rgba(99, 102, 241, 0.14);
   --accent-border: rgba(99, 102, 241, 0.45);
+  --on-accent: #ffffff;
+  --text-inverse: var(--on-accent);
 
   --success: #4ade80;
   --danger: #f87171;
@@ -35,12 +84,6 @@
 
   --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.02), 0 4px 12px rgba(0, 0, 0, 0.25);
   --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.45);
-
-  --radius: 8px;
-  --radius-sm: 6px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 
   font: 15px/1.5 var(--sans);
   letter-spacing: 0.1px;
@@ -63,13 +106,20 @@
   --border-strong: #c7ccd9;
 
   --text: #2c313a;
-  --text-muted: #6b7280;
+  --text-muted: #646b7a;
   --text-strong: #0f1218;
 
   --accent: #4f46e5;
+  --accent-text: #4f46e5;
   --accent-hover: #4338ca;
-  --accent-bg: rgba(79, 70, 229, 0.08);
-  --accent-border: rgba(79, 70, 229, 0.3);
+  --accent-bg: rgba(79, 70, 229, 0.09);
+  --accent-border: rgba(79, 70, 229, 0.32);
+  --on-accent: #ffffff;
+
+  --success: #15803d;
+  --danger: #dc2626;
+  --warning: #b45309;
+  --info: #2563eb;
 
   --shadow-card: 0 1px 0 rgba(15, 18, 24, 0.02), 0 2px 8px rgba(15, 18, 24, 0.06);
   --shadow-pop: 0 8px 24px rgba(15, 18, 24, 0.12);
@@ -92,13 +142,20 @@
     --border-strong: #c7ccd9;
 
     --text: #2c313a;
-    --text-muted: #6b7280;
+    --text-muted: #646b7a;
     --text-strong: #0f1218;
 
     --accent: #4f46e5;
+    --accent-text: #4f46e5;
     --accent-hover: #4338ca;
-    --accent-bg: rgba(79, 70, 229, 0.08);
-    --accent-border: rgba(79, 70, 229, 0.3);
+    --accent-bg: rgba(79, 70, 229, 0.09);
+    --accent-border: rgba(79, 70, 229, 0.32);
+    --on-accent: #ffffff;
+
+    --success: #15803d;
+    --danger: #dc2626;
+    --warning: #b45309;
+    --info: #2563eb;
 
     --shadow-card: 0 1px 0 rgba(15, 18, 24, 0.02), 0 2px 8px rgba(15, 18, 24, 0.06);
     --shadow-pop: 0 8px 24px rgba(15, 18, 24, 0.12);
@@ -143,12 +200,48 @@ html {
 
 body {
   margin: 0;
-  background: var(--bg-app);
+  /* Transparent on purpose: <html> paints --bg-app and the optional
+     gradient layer below sits between the two. */
+  background: transparent;
   color: var(--text);
   /* `clip` instead of `hidden`: `hidden` turns body into a scroll container,
      which breaks `position: sticky` on the app header (it sticks to body, not
      to the viewport). `clip` still prevents horizontal overflow. */
   overflow-x: clip;
+}
+
+/* Icon tile: the recognisable castel marker. A tinted rounded square that
+   carries an icon in the accent colour — used in menus, page heads and empty
+   states. */
+.icon-tile {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+  --icon-trail: 0;
+  --icon-size: 1.15rem;
+}
+.icon-tile.lg {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius);
+  --icon-size: 1.5rem;
+}
+
+/* Optional background gradient (appearance settings). A fixed layer instead
+   of `background-attachment: fixed`, which iOS Safari ignores. */
+:root[data-verlauf] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--page-bg, var(--bg-app));
 }
 
 /* Double-tap zoom on iOS: `touch-action: manipulation` removes the
@@ -197,30 +290,48 @@ h3 {
 }
 
 h1 {
-  font-size: 1.5rem;
-  font-weight: 600;
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 h2 {
-  font-size: 1.15rem;
-  font-weight: 600;
+  font-size: var(--fs-md);
+  font-weight: 650;
   margin-top: 1.5em;
 }
 h3 {
-  font-size: 1rem;
+  font-size: var(--fs-base);
   font-weight: 600;
   margin-top: 1em;
+}
+
+/* Numbers line up in tables, stats and steppers. */
+table,
+.num,
+.stat strong,
+.badge,
+input[type='number'] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* One focus language for everything keyboard-reachable. */
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-xs);
 }
 
 p {
   margin: 0 0 0.5em;
 }
 small {
-  font-size: 0.8rem;
+  font-size: var(--fs-sm);
   color: var(--text-muted);
 }
 
 a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
 }
 /* Hover styles are only applied on devices with a real pointer. On touch
@@ -247,7 +358,7 @@ a {
 
   button.danger:hover:not(:disabled),
   .btn.danger:hover {
-    background: rgba(248, 113, 113, 0.1);
+    background: color-mix(in srgb, var(--danger) 10%, transparent);
   }
 }
 
@@ -263,7 +374,7 @@ a {
   width: 100%;
   max-width: 1100px;
   margin: 0 auto;
-  padding: 1.5rem 1.25rem 3rem;
+  padding: var(--space-5) var(--space-4) 3rem;
 }
 
 .view-head {
@@ -284,12 +395,17 @@ a {
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 1rem 1.25rem;
+  padding: var(--space-4) var(--space-5);
   box-shadow: var(--shadow-card);
 }
 
+.card > h2:first-child,
+.card > h3:first-child {
+  margin-top: 0;
+}
+
 .card + .card {
-  margin-top: 0.75rem;
+  margin-top: var(--space-3);
 }
 
 .card-grid {
@@ -309,7 +425,7 @@ a {
 }
 
 .card-grid .stat strong {
-  font-size: 2rem;
+  font-size: var(--fs-num);
   font-weight: 700;
   color: var(--text-strong);
   line-height: 1;
@@ -324,8 +440,8 @@ a {
 button,
 .btn {
   font: inherit;
-  font-weight: 500;
-  padding: 0.45rem 0.85rem;
+  font-weight: 550;
+  padding: 0.45rem 0.9rem;
   border: 1px solid var(--border-strong);
   background: var(--bg-card);
   color: var(--text-strong);
@@ -338,8 +454,15 @@ button,
   text-decoration: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.4rem;
   line-height: 1.2;
+  --icon-trail: 0;
+}
+
+button:active:not(:disabled),
+.btn:active {
+  transform: translateY(1px);
 }
 
 button:disabled,
@@ -351,7 +474,7 @@ button:disabled,
 button.primary,
 .btn.primary {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 
@@ -359,7 +482,7 @@ button.danger,
 .btn.danger {
   background: transparent;
   color: var(--danger);
-  border-color: rgba(248, 113, 113, 0.4);
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
 }
 
 /* Inputs */
@@ -377,7 +500,7 @@ textarea {
   background: var(--bg-input);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  padding: 0.45rem 0.6rem;
+  padding: 0.45rem 0.7rem;
   width: 100%;
   box-sizing: border-box;
 }
@@ -388,6 +511,7 @@ textarea:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-bg);
+  border-radius: var(--radius-sm);
 }
 
 /* Select-Pfeil: Browser-Default ist auf Mobile dünn und je nach Theme
@@ -522,11 +646,7 @@ label.check {
 
 @media (hover: hover) {
   .data tbody tr:hover {
-    background: rgba(99, 102, 241, 0.04);
-  }
-
-  :root[data-theme='light'] .data tbody tr:hover {
-    background: rgba(79, 70, 229, 0.04);
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
   }
 }
 
@@ -609,7 +729,7 @@ label.check {
 
 .badge.accent {
   background: var(--accent-bg);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent-border);
 }
 .badge.success {
@@ -715,7 +835,7 @@ label.check {
   height: 3.75rem;
   border-radius: 50%;
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   border: none;
   box-shadow: var(--shadow-pop);
   display: inline-flex;
@@ -732,7 +852,7 @@ label.check {
   .fab:hover {
     background: var(--accent-hover);
     text-decoration: none;
-    color: white;
+    color: var(--on-accent);
     transform: translateY(-1px);
   }
 }
@@ -793,7 +913,7 @@ label.check {
 @media (hover: hover) {
   .schnellwahl-taste:hover {
     background: var(--bg-card);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 }
 .schnellwahl-taste:active {
@@ -828,7 +948,7 @@ label.check {
 @media (hover: hover) {
   .stepper button:hover:not(:disabled) {
     background: var(--bg-card);
-    color: var(--accent);
+    color: var(--accent-text);
   }
 }
 .stepper input {
@@ -887,11 +1007,13 @@ label.check {
 .tile-group .tile.active {
   background: var(--accent-bg);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .tile-group .tile .tile-icon {
-  font-size: 1.4rem;
+  display: inline-grid;
   line-height: 1;
+  --icon-size: 1.5rem;
+  --icon-trail: 0;
 }
 .tile-group .tile input[type='radio'] {
   position: absolute;
@@ -922,7 +1044,7 @@ label.check {
 }
 @media (hover: hover) {
   .card-list-item .card-list-title:hover {
-    color: var(--accent);
+    color: var(--accent-text);
     text-decoration: none;
   }
 }

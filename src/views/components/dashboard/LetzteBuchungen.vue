@@ -85,7 +85,7 @@ const { t } = useI18n()
 }
 
 .buchung-link:hover .buchung-titel {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .buchung-menge {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../components/AppIcon.vue'
 import InfoHint from '../components/InfoHint.vue'
 import { computed, ref, onMounted } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
@@ -255,15 +256,15 @@ const typOptionen = computed(() =>
 function typIcon(wert: BuchungsTyp): string {
   switch (wert) {
     case 'einlagerung':
-      return '↓'
+      return 'einlagerung'
     case 'entnahme':
-      return '↑'
+      return 'entnahme'
     case 'umlagerung':
-      return '⇄'
+      return 'umlagerung'
     case 'inventur':
-      return '∑'
+      return 'inventur'
   }
-  return '•'
+  return 'buchungen'
 }
 </script>
 
@@ -295,7 +296,7 @@ function typIcon(wert: BuchungsTyp): string {
                 :checked="typ === opt.wert"
                 @change="typ = opt.wert"
               />
-              <span class="tile-icon" aria-hidden="true">{{ opt.icon }}</span>
+              <span class="tile-icon" aria-hidden="true"><AppIcon :name="opt.icon" /></span>
               <span class="tile-label">{{ opt.label }}</span>
             </label>
           </div>

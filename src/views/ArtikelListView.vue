@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../components/AppIcon.vue'
 import InfoHint from '../components/InfoHint.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -271,7 +272,7 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
             style="width: 44px; text-align: center"
             :title="t('view.artikel.spalten.aufmerksamkeit')"
           >
-            ⚠
+            <AppIcon name="warnung" :label="t('view.artikel.spalten.aufmerksamkeit')" />
           </th>
           <th v-if="!offline" style="width: 44px; text-align: center">
             {{ t('view.artikel.spalten.foto') }}
@@ -298,8 +299,8 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
               :to="`/artikel/${a.id}`"
               class="attention-badge link"
               :title="t('view.artikel.spalten.aufmerksamkeit')"
-              >⚠</RouterLink
-            >
+              ><AppIcon name="warnung" :label="t('view.artikel.spalten.aufmerksamkeit')"
+            /></RouterLink>
           </td>
           <td v-if="!offline" class="foto-cell" style="width: 44px; text-align: center">
             <button
@@ -356,7 +357,7 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
   font-weight: 500;
 }
 .link:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
 }
 
@@ -447,6 +448,8 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
 }
 
 .attention-badge {
+  color: var(--warning);
+  --icon-trail: 0;
   display: inline-block;
   font-size: 1.1rem;
   line-height: 1;
