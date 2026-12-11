@@ -3,6 +3,7 @@
 // Schritt 1: Datei wählen → Schritt 2: Mapping → Schritt 3: Validierung → Schritt 4: Import.
 // Bewegungen/Buchungen werden NICHT importiert — sie entstehen in der App.
 
+import AppIcon from '../components/AppIcon.vue'
 import { ref, computed, watch } from 'vue'
 import { parseCsv, type ParsedCsv } from '../services/import/csv-parser'
 import {
@@ -149,7 +150,7 @@ async function importAusfuehren(): Promise<void> {
         <span>CSV-Datei</span>
         <input type="file" accept=".csv,text/csv" @change="onDateiChange" />
         <small v-if="datei" class="hint hint-ok">
-          ✓ {{ datei.name }} ({{ parsed?.rowCount ?? 0 }} Zeilen)
+          <AppIcon name="check" />{{ datei.name }} ({{ parsed?.rowCount ?? 0 }} Zeilen)
         </small>
         <small v-else class="hint hint-warn">noch nicht geladen</small>
       </label>
@@ -211,7 +212,7 @@ async function importAusfuehren(): Promise<void> {
 
     <div v-if="validierung" class="validation">
       <h2>3. Validierungs-Report</h2>
-      <p v-if="validierung.ok">✓ OK — alle Zeilen sehen importierbar aus.</p>
+      <p v-if="validierung.ok"><AppIcon name="erfolg" />OK — alle Zeilen sehen importierbar aus.</p>
       <ul v-else>
         <li v-for="(p, i) in validierung.probleme" :key="i">{{ p.meldung }}</li>
       </ul>

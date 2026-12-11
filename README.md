@@ -107,35 +107,27 @@ docker compose pull && docker compose up -d
 
 ### Update from the PWA
 
-Under **Settings → Development → Update** an admin can check the running
-version against the newest GHCR image tag and start a complete stack update
-with one click: pull new images, restart the containers, health check and
-remove old images.
+In the version panel (click the version number) and under **Settings →
+Development → Update** an admin compares the running version with the newest
+commit on `main`. If there is an update, **Update now** installs it with one
+click: pull new images, restart `api` and `pwa`, wait for the health check. The
+panel shows progress and log live and reloads the page afterwards.
 
-The API starts a **short-lived updater container** (from the same image) that
-is not part of the compose project. It runs `scripts/update.sh` in the host
-project folder and therefore survives the recreation of the API container.
-Progress and log end up in the database, the PWA displays them live.
+This is done by the `updater` service in `docker-compose.yml` (`docker:29-cli`,
+script `scripts/castel-updater.sh`). Only it gets the Docker socket; it has no
+network and no port. The API itself has no socket: it only drops a request into
+the shared volume `update-signal` (admins only, one run at a time, audit-log
+entry). The database is never touched.
 
-This requires the API container to reach the Docker socket. `docker-compose.yml`
-mounts `/var/run/docker.sock` and runs the `api` service as root (`user: "0:0"`),
-so no host socket GID has to be configured. Without socket access the version
-check reports `canSelfUpdate:false` and the PWA shows the manual command as
-fallback.
-
-The updater is deliberately environment-robust and also works in an
-Arcane/Portainer setup, i.e. without a git checkout and without a `.env` in the
-project folder: if `.git`/`git` is missing, the git step is skipped
-automatically (only the images are updated). If the stack does not come from a
-checkout, the runner detects the project name and compose files from the
-compose labels of the running containers (fallback: `docker compose ls` and the
-standard file names). Path and project name can be set explicitly:
+One-time setup in the project folder (every later update is one click):
 
 ```bash
-CASTEL_REPO_DIR=/opt/docker/castel CASTEL_PROJECT_NAME=castel ./scripts/update.sh --if-requested
+git pull origin main
+docker compose pull && docker compose up -d
 ```
 
-The same script also works manually on the host if desired.
+Without `updater` the panel shows the command to copy. `./scripts/update.sh`
+still works by hand.
 
 > **Important:** `docker compose down -v` or a reset `pgdata` volume deletes the database. Afterwards the user table is empty, the PWA falls back to first-time setup and a previously created admin no longer exists.
 

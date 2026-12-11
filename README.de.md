@@ -107,35 +107,27 @@ docker compose pull && docker compose up -d
 
 ### Update aus der PWA heraus
 
-Unter **Einstellungen → Entwicklung → Update** kann ein Admin die laufende
-Version gegen den neuesten GHCR-Image-Tag prüfen und mit einem Klick ein
-vollständiges Stack-Update starten: neue Images ziehen, Container neu starten,
-Health-Check und alte Images entfernen.
+Im Versions-Panel (Klick auf die Versionsnummer) und unter **Einstellungen →
+Entwicklung → Update** prüft ein Admin die laufende Version gegen den neuesten
+Commit auf `main`. Ist ein Update da, installiert **Jetzt aktualisieren** es per
+Klick: neue Images ziehen, `api` und `pwa` neu starten, Health-Check abwarten.
+Fortschritt und Protokoll zeigt das Panel live, danach lädt die Seite neu.
 
-Die API startet dafür einen **kurzlebigen Updater-Container** (aus demselben
-Image), der nicht zum Compose-Projekt gehört. Er führt `scripts/update.sh` im
-Host-Projektordner aus und überlebt damit das Neuerstellen des API-Containers.
-Fortschritt und Protokoll landen in der Datenbank, die PWA zeigt sie live an.
+Das übernimmt der Dienst `updater` aus `docker-compose.yml` (`docker:29-cli`,
+Skript `scripts/castel-updater.sh`). Nur er bekommt den Docker-Socket; er hat
+kein Netzwerk und keinen Port. Die API selbst hat keinen Socket: sie legt nur
+eine Anforderung in das gemeinsame Volume `update-signal` (nur Admins, ein Lauf
+zur Zeit, Eintrag im Audit-Log). Die Datenbank wird nie angefasst.
 
-Voraussetzung ist, dass der API-Container den Docker-Socket erreicht.
-`docker-compose.yml` mountet `/var/run/docker.sock` und lässt den `api`-Service
-als root laufen (`user: "0:0"`), damit keine Host-Socket-GID konfiguriert
-werden muss. Ohne Socket-Zugriff meldet der Versions-Check
-`canSelfUpdate:false` und die PWA zeigt den manuellen Befehl als Fallback.
-
-Das Skript ist bewusst umgebungsrobust und funktioniert auch in einer
-Arcane-/Portainer-Umgebung, also ohne Git-Checkout und ohne `.env` im
-Projektordner: Fehlt `.git`/`git`, wird der git-Schritt automatisch
-übersprungen (es werden nur die Images aktualisiert). Stammt der Stack nicht
-aus einem Checkout, erkennt das Skript Projektname und Compose-Dateien über die
-Compose-Labels der laufenden Container (Fallback: `docker compose ls` bzw.
-Standard-Dateinamen). Pfad und Projektname lassen sich explizit setzen:
+Einmalige Einrichtung im Projektordner (danach läuft jedes Update per Klick):
 
 ```bash
-CASTEL_REPO_DIR=/opt/docker/castel CASTEL_PROJECT_NAME=castel ./scripts/update.sh --if-requested
+git pull origin main
+docker compose pull && docker compose up -d
 ```
 
-Dasselbe Skript lässt sich bei Bedarf auch manuell auf dem Host ausführen.
+Ohne `updater` zeigt das Panel den Befehl zum Kopieren. Von Hand geht weiterhin
+`./scripts/update.sh`.
 
 > **Wichtig:** `docker compose down -v` oder ein zurückgesetztes `pgdata`-Volume löscht die Datenbank. Danach ist die User-Tabelle leer, die PWA springt auf das Erst-Setup und ein zuvor erstellter Admin existiert nicht mehr.
 

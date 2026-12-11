@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../components/AppIcon.vue'
 import InfoHint from '../components/InfoHint.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -161,6 +162,30 @@ function bestandBenotigtAufmerksamkeit(artikelId: string, standortId: string): b
   return false
 }
 
+// Proof printout: exports the currently filtered/sorted list, figures of the
+// main warehouse (stock + minimum stock).
+const druckt = ref(false)
+async function druckeNachweis(): Promise<void> {
+  const sl = standardStandort.value
+  if (!sl || druckt.value) return
+  druckt.value = true
+  try {
+    const { downloadNachweisPdf } = await import('../services/artikel/nachweis-pdf')
+    await downloadNachweisPdf({
+      standortName: sl.name,
+      zeilen: zeilen.value.map((a) => ({
+        titel: a.titel,
+        artikelnummer: a.bestellnummer,
+        id: a.id,
+        bestand: buchungStore.getBestand(a.id, sl.id),
+        mindestbestand: mindestbestandStore.wertFuer(a.id, sl.id),
+      })),
+    })
+  } finally {
+    druckt.value = false
+  }
+}
+
 const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
   { value: 'verfuegbar', labelKey: 'view.artikel.status.verfuegbar' },
   { value: 'reserviert', labelKey: 'view.artikel.status.reserviert' },
@@ -177,6 +202,15 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
       <h1>{{ t('view.artikel.h1') }}</h1>
       <InfoHint :text="t('view.artikel.be')" />
       <div class="head-actions">
+        <button
+          v-if="standardStandort"
+          type="button"
+          class="btn"
+          :disabled="zeilen.length === 0 || druckt"
+          @click="druckeNachweis"
+        >
+          {{ t('view.artikel.nachweisDrucken') }}
+        </button>
         <RouterLink to="/etiketten" class="btn">{{ t('view.barcode.h1') }}</RouterLink>
         <RouterLink v-if="auth.hat('artikel.schreiben')" to="/artikel/neu" class="btn primary">{{
           t('view.artikel.neu')
@@ -238,7 +272,7 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
             style="width: 44px; text-align: center"
             :title="t('view.artikel.spalten.aufmerksamkeit')"
           >
-            ⚠
+            <AppIcon name="warnung" :label="t('view.artikel.spalten.aufmerksamkeit')" />
           </th>
           <th v-if="!offline" style="width: 44px; text-align: center">
             {{ t('view.artikel.spalten.foto') }}
@@ -265,8 +299,8 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
               :to="`/artikel/${a.id}`"
               class="attention-badge link"
               :title="t('view.artikel.spalten.aufmerksamkeit')"
-              >⚠</RouterLink
-            >
+              ><AppIcon name="warnung" :label="t('view.artikel.spalten.aufmerksamkeit')"
+            /></RouterLink>
           </td>
           <td v-if="!offline" class="foto-cell" style="width: 44px; text-align: center">
             <button
@@ -323,7 +357,7 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
   font-weight: 500;
 }
 .link:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
 }
 
@@ -414,6 +448,8 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
 }
 
 .attention-badge {
+  color: var(--warning);
+  --icon-trail: 0;
   display: inline-block;
   font-size: 1.1rem;
   line-height: 1;

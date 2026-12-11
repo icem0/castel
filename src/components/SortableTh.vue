@@ -79,7 +79,7 @@ function onKlick(): void {
   display: inline-block;
   margin-left: 0.25rem;
   min-width: 0.9em;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
 }
 

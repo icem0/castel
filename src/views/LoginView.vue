@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../components/AppIcon.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -371,48 +372,9 @@ async function copyVersion(): Promise<void> {
           "
           @click="copyVersion"
         >
-          <svg
-            v-if="copyStatus === 'idle'"
-            class="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-          </svg>
-          <svg
-            v-else-if="copyStatus === 'ok'"
-            class="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <polyline points="20 6 9 17 4 12"></polyline>
-          </svg>
-          <svg
-            v-else
-            class="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
+          <AppIcon
+            :name="copyStatus === 'idle' ? 'copy' : copyStatus === 'ok' ? 'check' : 'fehler'"
+          />
         </button>
         <button type="button" @click="closeVersion">Schließen</button>
       </div>
@@ -548,7 +510,7 @@ async function copyVersion(): Promise<void> {
 }
 
 .version-panel .version-footer-link {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
 }
 
@@ -589,14 +551,15 @@ async function copyVersion(): Promise<void> {
   color: var(--text-strong);
 }
 
-.version-panel .version-actions .copy-btn .icon {
+.version-panel .version-actions .copy-btn .app-icon {
+  margin: 0;
   width: 1.05rem;
   height: 1.05rem;
   display: block;
 }
 
 .version-panel .version-actions .copy-btn.state-ok {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent-border);
 }
 

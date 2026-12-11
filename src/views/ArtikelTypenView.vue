@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../components/AppIcon.vue'
 import InfoHint from '../components/InfoHint.vue'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -141,7 +142,7 @@ onBeforeUnmount(() => {
             :title="idx === 0 ? t('view.artikelTypen.istOben') : t('view.artikelTypen.nachOben')"
             @click="typHoch(typ)"
           >
-            ↑
+            <AppIcon name="pfeilHoch" />
           </button>
           <button
             type="button"
@@ -153,7 +154,7 @@ onBeforeUnmount(() => {
             "
             @click="typRunter(typ)"
           >
-            ↓
+            <AppIcon name="pfeilRunter" />
           </button>
           <button
             type="button"

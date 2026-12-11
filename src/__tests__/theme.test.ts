@@ -20,3 +20,32 @@ describe('applyTheme', () => {
     expect(document.documentElement.hasAttribute('data-theme')).toBe(false)
   })
 })
+
+describe('applyErscheinung', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('style')
+    document.documentElement.removeAttribute('data-verlauf')
+  })
+
+  it('writes accent tokens and the gradient layer, and removes them on reset', async () => {
+    const { applyErscheinung } = await import('../theme')
+    const { ERSCHEINUNG_DEFAULTS } = await import('../domain/erscheinung')
+    const root = document.documentElement
+    applyErscheinung(
+      {
+        akzent: '#14b8a6',
+        hintergrund: null,
+        verlauf: { aktiv: true, farbe: '#1e3a5f', winkel: 45, art: 'linear' },
+      },
+      'dark',
+    )
+    expect(root.style.getPropertyValue('--accent')).toBe('#14b8a6')
+    expect(root.style.getPropertyValue('--page-bg')).toContain('linear-gradient(45deg')
+    expect(root.hasAttribute('data-verlauf')).toBe(true)
+
+    applyErscheinung(ERSCHEINUNG_DEFAULTS, 'dark')
+    expect(root.style.getPropertyValue('--accent')).toBe('')
+    expect(root.style.getPropertyValue('--page-bg')).toBe('')
+    expect(root.hasAttribute('data-verlauf')).toBe(false)
+  })
+})

@@ -874,7 +874,7 @@ button.btn:disabled {
 }
 .status-badge.offen {
   background: rgba(96, 165, 250, 0.15);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid rgba(96, 165, 250, 0.35);
 }
 .status-badge.abgeschlossen {

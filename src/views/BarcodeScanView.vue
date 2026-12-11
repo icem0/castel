@@ -480,7 +480,7 @@ onBeforeUnmount(() => {
   margin-top: 0.6rem;
   padding: 0.45rem 0.85rem;
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   border: 1px solid var(--accent);
   border-radius: var(--radius-sm);
   font: inherit;

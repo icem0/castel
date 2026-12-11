@@ -420,7 +420,7 @@ async function anlegen(): Promise<void> {
 .kommission-neu summary {
   cursor: pointer;
   font-size: 0.85rem;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .kommission-kamera {
@@ -433,7 +433,7 @@ async function anlegen(): Promise<void> {
 .kommission-kamera summary {
   cursor: pointer;
   font-size: 0.85rem;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .kommission-neu .row {

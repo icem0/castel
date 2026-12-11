@@ -10,6 +10,7 @@
 // vorbehalten. Die Glocke selbst zeigt nur Zähler, Ring-Animation und
 // Blitz; sie navigiert beim Klick auf das Panel.
 
+import AppIcon from '../../components/AppIcon.vue'
 import { onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMindestbestandStore } from '../../stores/mindestbestand'
@@ -88,7 +89,7 @@ onBeforeUnmount(() => {
       :aria-label="`Mindestbestand-Benachrichtigungen (${anzahl} neu)`"
       @click.stop="openPanel"
     >
-      <span aria-hidden="true" class="mindestbestand-icon">🔔</span>
+      <span aria-hidden="true" class="mindestbestand-icon"><AppIcon name="notifications" /></span>
       <span v-if="anzahl > 0" class="mindestbestand-badge" :aria-label="`${anzahl} ungesehen`">
         {{ anzahl > 99 ? '99+' : anzahl }}
       </span>
@@ -103,6 +104,8 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 .mindestbestand-indicator {
+  --icon-trail: 0;
+  --icon-size: 1.25rem;
   position: relative;
   background: transparent;
   border: 1px solid transparent;
