@@ -5,6 +5,8 @@
 //   identifiers, so compiling the message threw and the UI rendered the raw
 //   key instead of the text.
 // * A key existed only in de-DE, so the English UI silently showed German.
+// * Info texts (`*.be`, `view.settings.menu.info.*`) had been copied into
+//   de-DE in English, so German accounts saw English descriptions.
 // * `&amp;` in a message is not HTML-rendered by `{{ t(...) }}` — users saw the
 //   entity literally.
 
@@ -91,6 +93,33 @@ describe('Locale de-DE / en-US', () => {
     for (const file of files) {
       const source = readFileSync(file, 'utf8')
       for (const match of source.matchAll(/\bt\(\s*'([a-zA-Z0-9_.]+)'/g)) {
+        const key = match[1] ?? ''
+        if (!deMap.has(key)) fehlend.push(`de-DE ${key} (${file})`)
+        if (!enMap.has(key)) fehlend.push(`en-US ${key} (${file})`)
+      }
+    }
+    expect(fehlend).toEqual([])
+  })
+
+  it('de-DE enthält keine englischen Sätze (Info-Texte wurden schon einmal englisch kopiert)', () => {
+    // Words that do not occur in German prose; two distinct hits mark a
+    // message as English.
+    const englisch = /\b(the|and|your|with|of|for|this|which|only|every|their|from|you|here)\b/gi
+    const treffer = [...deMap]
+      .filter(
+        ([, text]) => new Set((text.match(englisch) ?? []).map((w) => w.toLowerCase())).size >= 2,
+      )
+      .map(([key, text]) => `${key}: ${text}`)
+    expect(treffer).toEqual([])
+  })
+
+  it('Schlüssel aus Datenstrukturen (labelKey/infoKey/titleKey) existieren in beiden Locales', () => {
+    const fehlend: string[] = []
+    for (const file of srcFiles()) {
+      const source = readFileSync(file, 'utf8')
+      for (const match of source.matchAll(
+        /\b(?:labelKey|infoKey|titleKey):\s*'([a-zA-Z0-9_.]+)'/g,
+      )) {
         const key = match[1] ?? ''
         if (!deMap.has(key)) fehlend.push(`de-DE ${key} (${file})`)
         if (!enMap.has(key)) fehlend.push(`en-US ${key} (${file})`)

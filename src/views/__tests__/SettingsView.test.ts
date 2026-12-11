@@ -126,7 +126,7 @@ describe('SettingsView — normal User', () => {
     const { w } = mountSettings()
     const input = w.element.querySelector('input[type="search"]')
     expect(input).not.toBeNull()
-    expect(input!.placeholder).toContain('Find menu')
+    expect(input!.placeholder).toContain('Menüpunkt suchen')
   })
 
   it('every menu point carries an InfoHint badge', () => {
@@ -206,6 +206,6 @@ describe('SettingsView — Admin', () => {
   it('the live filter hides everything without a match', () => {
     const { w } = mountSettings({ initialQuery: 'qqzzx' })
     expect(w.findAll('a')).toHaveLength(0)
-    expect(w.text()).toContain('No menu point matched')
+    expect(w.text()).toContain('Kein Menüpunkt gefunden')
   })
 })

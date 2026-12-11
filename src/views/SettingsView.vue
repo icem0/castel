@@ -134,7 +134,7 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
         to: '/etiketten',
         icon: 'etiketten',
         labelKey: 'view.barcode.h1',
-        infoKey: 'view.settings.menu.info.etiketters',
+        infoKey: 'view.settings.menu.info.etiquetters',
       },
       {
         to: '/import',
