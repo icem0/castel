@@ -34,6 +34,7 @@ import InfoHint from '../components/InfoHint.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiFetch, getApiBaseUrl } from '../auth/api'
+import { backupWarnung, tageSeit, type BackupZustand } from '../domain/backup-zustand'
 import { jwtLesen } from '../auth/session'
 import { resetLocalDbAndPull } from '../services/sync/reset-local-db'
 
@@ -147,6 +148,21 @@ async function fetchStream(url: string, init: RequestInit = {}): Promise<Respons
   })
 }
 
+// Status card: last local run, offsite copy, last download. A failed
+// status request only hides the card, the rest of the view still works.
+const zustand = ref<BackupZustand | null>(null)
+const warnung = computed(() => (zustand.value ? backupWarnung(zustand.value) : null))
+
+async function ladeZustand(): Promise<void> {
+  try {
+    const r = await apiFetch<BackupZustand>('/api/admin/backup/zustand')
+    // An older API answers 404 or something else: show no card then.
+    zustand.value = r && typeof r === 'object' && r.cron && r.extern ? r : null
+  } catch {
+    zustand.value = null
+  }
+}
+
 async function ladeAlles(): Promise<void> {
   laedt.value = true
   fehler.value = null
@@ -155,6 +171,7 @@ async function ladeAlles(): Promise<void> {
       apiFetch<BackupSettings>('/api/admin/backup/settings'),
       apiFetch<BackupListResponse>('/api/admin/backup/list'),
     ])
+    void ladeZustand()
     settings.value = s
     files.value = list.files
     backupDir.value = list.dir
@@ -276,6 +293,7 @@ async function dateiHerunterladen(name: string): Promise<void> {
     a.download = name
     a.click()
     URL.revokeObjectURL(objectUrl)
+    void ladeZustand()
   } catch (e) {
     fehler.value = e instanceof Error ? e.message : String(e)
   }
@@ -465,6 +483,74 @@ const settingsDirty = ref(false)
       <p>{{ fehler }}</p>
     </div>
     <div v-if="erfolg" class="card success" role="status">{{ erfolg }}</div>
+
+    <div v-if="zustand" class="card" data-test="backup-zustand">
+      <p
+        v-if="warnung?.art === 'externFehler'"
+        class="zustand-warnung"
+        role="alert"
+        data-test="backup-warnung"
+      >
+        {{
+          t('view.backup.zustand.externFehler', {
+            fehler: warnung.fehler,
+            zeit: humanDate(warnung.at),
+          })
+        }}
+      </p>
+      <p
+        v-else-if="warnung?.art === 'keinAusserHaus'"
+        class="zustand-warnung"
+        role="alert"
+        data-test="backup-warnung"
+      >
+        {{
+          warnung.tage === null
+            ? t('view.backup.zustand.nieHeruntergeladen')
+            : t('view.backup.zustand.downloadAlt', { tage: warnung.tage })
+        }}
+      </p>
+      <dl class="zustand">
+        <dt>{{ t('view.backup.zustand.lokal') }}</dt>
+        <dd data-test="backup-zustand-lokal">
+          <template v-if="zustand.cron.letzterVersuch">
+            {{
+              zustand.cron.letzterVersuch.ok
+                ? t('view.backup.zustand.ok', { zeit: humanDate(zustand.cron.letzterLauf ?? '') })
+                : t('view.backup.zustand.fehlgeschlagen', {
+                    fehler: zustand.cron.letzterVersuch.fehler ?? '?',
+                  })
+            }}
+          </template>
+          <template v-else>{{ t('view.backup.zustand.keinCronLauf') }}</template>
+        </dd>
+        <dt>{{ t('view.backup.zustand.extern') }}</dt>
+        <dd data-test="backup-zustand-extern">
+          <template v-if="!zustand.extern.konfiguriert">
+            {{ t('view.backup.zustand.externAus') }}
+          </template>
+          <template v-else>
+            {{ zustand.extern.host }}/{{ zustand.extern.bucket }}/{{ zustand.extern.prefix }}
+            <span v-if="zustand.externLetzter?.ok">
+              · {{ t('view.backup.zustand.ok', { zeit: humanDate(zustand.externLetzter.at) }) }}
+            </span>
+            <span v-else-if="!zustand.externLetzter">
+              · {{ t('view.backup.zustand.externNochNie') }}
+            </span>
+          </template>
+        </dd>
+        <dt>{{ t('view.backup.zustand.download') }}</dt>
+        <dd data-test="backup-zustand-download">
+          {{
+            zustand.letzterDownload
+              ? t('view.backup.zustand.vorTagen', {
+                  tage: tageSeit(zustand.letzterDownload, new Date()) ?? 0,
+                })
+              : t('view.backup.zustand.nie')
+          }}
+        </dd>
+      </dl>
+    </div>
 
     <h2>{{ t('view.backup.runH2') }}</h2>
     <div class="card">
@@ -752,5 +838,22 @@ button.small {
 .backup-dir {
   margin-top: 0.5rem;
   word-break: break-all;
+}
+.zustand {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+.zustand dt {
+  color: var(--text-muted);
+}
+.zustand dd {
+  margin: 0;
+}
+.zustand-warnung {
+  color: var(--danger);
+  font-weight: 600;
+  margin-top: 0;
 }
 </style>

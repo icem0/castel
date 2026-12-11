@@ -1234,6 +1234,23 @@ export default {
       intro:
         'Source of truth ist der Server (Postgres + Fotos). Der Client ist flüchtig. Backups werden serverseitig erzeugt — entweder als Direkt-Download, als gespeicherte Datei im Backup-Volume, oder per Cronjob.',
       fehler: 'Fehler',
+      zustand: {
+        externFehler: 'Die Kopie außer Haus ist am {zeit} fehlgeschlagen: {fehler}',
+        nieHeruntergeladen:
+          'Es liegt keine Kopie außerhalb des Servers vor. Ohne externes Ziel bitte regelmäßig ein Backup herunterladen und getrennt aufbewahren.',
+        downloadAlt:
+          'Das letzte heruntergeladene Backup ist {tage} Tage alt. Ohne externes Ziel bitte regelmäßig ein Backup herunterladen.',
+        lokal: 'Letztes Cron-Backup',
+        extern: 'Kopie außer Haus',
+        download: 'Letzter Download',
+        ok: 'erfolgreich, {zeit}',
+        fehlgeschlagen: 'fehlgeschlagen: {fehler}',
+        keinCronLauf: 'seit dem Start noch kein Lauf',
+        externAus: 'nicht eingerichtet (BACKUP_S3_* in der .env)',
+        externNochNie: 'noch kein Upload',
+        vorTagen: 'vor {tage} Tagen',
+        nie: 'noch nie',
+      },
       laeuft: 'läuft …',
       aktualisieren: 'Aktualisieren',
       runH2: 'Backup erstellen',

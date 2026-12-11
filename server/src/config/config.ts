@@ -65,6 +65,17 @@ const schema = z.object({
   // sonst blockt nginx mit 413, bevor die API die Datei sieht.
   BACKUP_MAX_FILE_BYTES: z.coerce.number().int().positive().default(524288000),
 
+  // Optional offsite copy to an S3-compatible bucket (backup-extern.ts).
+  // All four of endpoint, bucket and key pair must be set, otherwise the
+  // offsite copy stays off. Only from .env, never from the database.
+  BACKUP_S3_ENDPOINT: z.string().url().optional().or(z.literal('').transform(() => undefined)),
+  BACKUP_S3_BUCKET: z.string().optional(),
+  BACKUP_S3_REGION: z.string().default('us-east-1'),
+  BACKUP_S3_ACCESS_KEY_ID: z.string().optional(),
+  BACKUP_S3_SECRET_ACCESS_KEY: z.string().optional(),
+  BACKUP_S3_PREFIX: z.string().default('castel/'),
+  BACKUP_S3_KEEP: z.coerce.number().int().min(1).max(365).default(14),
+
   // Rate-Limit
   //
   // Login ist der nur der anonymous Entry-Point, deshalb zwei independent

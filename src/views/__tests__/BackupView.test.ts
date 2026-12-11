@@ -11,7 +11,7 @@
 //   - Ohne Datei oder mit einer Nicht-ZIP-Datei wird nichts hochgeladen.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import BackupView from '../BackupView.vue'
 import { i18n } from '../../i18n'
@@ -175,5 +175,59 @@ describe('BackupView — Restore aus einem hochgeladenen ZIP', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('BackupView — Status außer Haus', () => {
+  beforeEach(() => {
+    i18n.global.locale.value = 'de-DE'
+    apiFetchMock.mockReset()
+  })
+
+  function mitZustand(zustand: unknown) {
+    apiFetchMock.mockImplementation(async (path: string) => {
+      if (path === '/api/admin/backup/settings') return { schedule: '', keepCopies: 7 }
+      if (path === '/api/admin/backup/list') return { files: [], dir: '/x' }
+      if (path === '/api/admin/backup/zustand') return zustand
+      return {}
+    })
+  }
+
+  it('warnt, wenn kein Backup den Server je verlassen hat', async () => {
+    mitZustand({
+      cron: { letzterLauf: null, letzterSlot: null, letzterVersuch: null },
+      extern: { konfiguriert: false },
+      externLetzter: null,
+      letzterDownload: null,
+    })
+    const w = mountView()
+    await flushPromises()
+    expect(w.get('[data-test="backup-warnung"]').text()).toContain('keine Kopie außerhalb')
+    expect(w.get('[data-test="backup-zustand-extern"]').text()).toContain('nicht eingerichtet')
+  })
+
+  it('meldet einen fehlgeschlagenen Upload außer Haus', async () => {
+    mitZustand({
+      cron: { letzterLauf: null, letzterSlot: null, letzterVersuch: null },
+      extern: {
+        konfiguriert: true,
+        host: 's3.example.com',
+        bucket: 'b',
+        prefix: 'castel/',
+        keep: 14,
+      },
+      externLetzter: { ok: false, at: '2026-12-11T03:00:00Z', fehler: 'S3 403 AccessDenied' },
+      letzterDownload: null,
+    })
+    const w = mountView()
+    await flushPromises()
+    expect(w.get('[data-test="backup-warnung"]').text()).toContain('S3 403 AccessDenied')
+  })
+
+  it('zeigt ohne Status-Antwort keine Karte', async () => {
+    mitZustand({})
+    const w = mountView()
+    await flushPromises()
+    expect(w.find('[data-test="backup-zustand"]').exists()).toBe(false)
   })
 })
