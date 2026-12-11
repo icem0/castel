@@ -38,7 +38,7 @@ import KommissionView from '../views/KommissionView.vue'
 import StandortListView from '../views/StandortListView.vue'
 import SettingsView from '../views/SettingsView.vue'
 import AccountView from '../views/AccountView.vue'
-import ErscheinungView from '../views/ErscheinungView.vue'
+import DarstellungView from '../views/DarstellungView.vue'
 import BenachrichtigengView from '../views/BenachrichtigengView.vue'
 import GeneralView from '../views/GeneralView.vue'
 import DevelopmentView from '../views/DevelopmentView.vue'
@@ -112,13 +112,6 @@ const routes: RouteRecordRaw[] = [
     component: AccountView,
   },
   {
-    // Appearance (theme, accent, background, gradient). Device-local and
-    // open to every signed-in role.
-    path: '/einstellungen/erscheinung',
-    name: 'einstellungen-erscheinung',
-    component: ErscheinungView,
-  },
-  {
     // Alarm tracking is not admin-only: every role may follow its minimum-stock
     // alarms and enable the signal itself (role-based default off for users).
     path: '/einstellungen/benachrichtigengs',
@@ -132,6 +125,19 @@ const routes: RouteRecordRaw[] = [
     name: 'einstellungen-general',
     component: GeneralView,
     meta: { requiresPermission: ['globalEinstellung'] },
+  },
+  {
+    // Server-wide appearance (accent, background, gradient, logos, app icon).
+    // Admin-only; light/dark and language stay personal (Account).
+    path: '/einstellungen/darstellung',
+    name: 'einstellungen-darstellung',
+    component: DarstellungView,
+    meta: { requiresPermission: ['globalEinstellung'] },
+  },
+  {
+    // Old per-device appearance page.
+    path: '/einstellungen/erscheinung',
+    redirect: '/einstellungen/darstellung',
   },
   {
     path: '/einstellungen/api-keys',

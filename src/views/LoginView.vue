@@ -11,10 +11,16 @@ import { pruefPasswortSteaengkeit } from '../auth/policy'
 import { ApiError } from '../auth/api'
 import { authFehlerText } from '../auth/messages'
 import { istSecureContext } from '../auth/runtime-config'
+import { brandingBildUrl } from '../services/branding/branding'
 
 const router = useRouter()
 const auth = useAuthStore()
 const settings = useSettingsStore()
+// Banner logo from the admin "Darstellung", else the built-in one.
+const loginLogo = computed(() => {
+  const v = settings.settings.brandingBilder.logoBanner
+  return v ? brandingBildUrl('logoBanner', v) : '/castel-logo.png'
+})
 const { t } = useI18n()
 type Modus = 'laden' | 'setup' | 'login'
 
@@ -201,7 +207,7 @@ async function copyVersion(): Promise<void> {
   <section class="login">
     <div class="card login-card">
       <div class="brand">
-        <img src="/castel-logo.png" alt="" width="48" height="48" />
+        <img :src="loginLogo" alt="" width="48" height="48" class="login-logo" />
         <h1>
           {{
             settings.settings.companyName ? `${settings.settings.companyName} @ castel` : 'castel'

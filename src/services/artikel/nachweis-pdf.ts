@@ -4,6 +4,7 @@
 // jsPDF is imported lazily so the bundle is only loaded on export.
 
 import { i18n } from '../../i18n'
+import { ladePdfLogo, zeichnePdfLogo } from '../branding/branding'
 import { version } from '../../version'
 
 export interface NachweisZeile {
@@ -38,6 +39,8 @@ export function formatDatum(d: Date): string {
 export async function erzeugeNachweisPdf(opts: NachweisOptions): Promise<Blob> {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
+  // Server-wide PDF logo (admin "Darstellung"), top-right on the first page.
+  zeichnePdfLogo(doc, await ladePdfLogo())
   const jetzt = opts.jetzt ?? new Date()
   const left = 12
   const bottom = doc.internal.pageSize.height - 18

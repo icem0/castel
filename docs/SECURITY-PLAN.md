@@ -51,12 +51,12 @@ Die Details (Fundstelle, Angriffspfad, Empfehlung) stehen ausschließlich in
 | Bereich | zuletzt geprüft (Commit-SHA) | Datum | offen | behoben | angenommen | Fehlbefund |
 |---------|------------------------------|-------|-------|---------|------------|------------|
 | A Authentifizierung / Sessions / Tokens | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
-| B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 | 2026-12-11 | 0 | 16 | 4 | 2 |
-| C Input-Validierung / Injection | 42b01858 → 326cd4d | 2026-11-06 | 0 | 2 | 0 | 0 |
+| B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 → v1.1.69 | 2026-12-11 | 0 | 16 | 4 | 2 |
+| C Input-Validierung / Injection | 42b01858 → 326cd4d → v1.1.69 | 2026-12-11 | 0 | 2 | 0 | 0 |
 | D Frontend (XSS, CSP, lokale Speicherung) | 42b01858 → 326cd4d | 2026-11-06 | 0 | 2 | 3 | 0 |
 | E HTTP-Hardening | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
 | F Secrets / Config | 42b01858 → 326cd4d | 2026-11-06 | 0 | 0 | 0 | 0 |
-| G Dateien (Upload / Download / Pfade) | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 1 | 1 | 0 |
+| G Dateien (Upload / Download / Pfade) | 42b01858 → 326cd4d → 9052d14 → v1.1.69 | 2026-12-11 | 0 | 1 | 1 | 0 |
 | H Abhängigkeiten | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 1 | 0 | 0 |
 | I Docker / Compose | 42b01858 → 326cd4d | 2026-11-06 | 0 | 0 | 1 | 0 |
 | J CI / CD | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 3 | 0 | 0 |
@@ -103,6 +103,22 @@ run were fixed in the same commit (released as v1.1.68); one entry had already b
 one-click-update refactor (the token-only inbound route it refers to is no longer
 registered), the rest are operator settings in front of the origin (Cloudflare WAF,
 Access, edge-cache rule) and are listed as such.
+
+Route-recheck 2026-12-11 (v1.1.69): server-wide appearance ("Darstellung").
+The global setting `erscheinung` is admin-only in the sync resolver
+(`ADMIN_ONLY_KEYS`, global slot only) and validated with a strict zod schema
+(`#rrggbb` colours, bounded numbers, max. 1000 chars) before the LWW upsert.
+New routes: `PUT`/`DELETE /api/branding/bild/:art` (JWT +
+`globalEinstellung`, fixed slot allowlist, 512 KB limit checked while
+streaming, type taken from magic bytes — PNG/JPEG/WebP only, no SVG — icons
+must be PNG with exact edge length, `audit_log` entry) and the public
+`GET /api/branding/bild/:art` / `GET /api/branding/manifest.webmanifest`
+(no auth on purpose: logos/icons are needed before login; served from the
+`branding_bilder` table with the stored content type,
+`X-Content-Type-Options: nosniff` and `CSP: default-src 'none'; sandbox`).
+The version marker `branding.bilder` is written by the server only and is not
+in the push whitelist. Integration tests cover 403, 404, 415 (SVG), icon size
+and delete. Areas B, C and G re-checked. No new findings.
 
 ## Regeln für Wiederholungsläufe
 

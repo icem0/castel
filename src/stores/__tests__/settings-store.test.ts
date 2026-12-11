@@ -576,3 +576,63 @@ describe('useSettingsStore — Inventur-Stichtag', () => {
     store.stop()
   })
 })
+
+// The appearance and the branding images are server-wide (admin page
+// "Darstellung"): global rows, never bound to the signed-in user.
+describe('useSettingsStore — Darstellung (global)', () => {
+  beforeEach(() => {
+    resetDbForTests()
+    setDb(getDb())
+    setActivePinia(createPinia())
+    localStorage.removeItem(LS_SESSION)
+  })
+
+  afterEach(() => {
+    localStorage.removeItem(LS_SESSION)
+  })
+
+  it('setErscheinung schreibt eine globale Zeile und der Store liest sie zurück', async () => {
+    const store = useSettingsStore()
+    store.start()
+
+    await store.setErscheinung({
+      akzent: '#0d9488',
+      hintergrund: null,
+      verlauf: { aktiv: true, farbe: '#123456', winkel: 90, art: 'linear' },
+    })
+    await new Promise<void>((r) => setTimeout(r, 20))
+
+    const row = await getDb().einstellungen.get(['erscheinung', ''])
+    expect(row).toBeDefined()
+    expect(store.settings.erscheinung.akzent).toBe('#0d9488')
+    expect(store.settings.erscheinung.verlauf.winkel).toBe(90)
+
+    store.stop()
+  })
+
+  it('verwirft ungültige Werte (kein Roh-CSS aus der DB)', async () => {
+    const now = jetztIso()
+    await getDb().einstellungen.bulkPut([
+      { key: 'erscheinung', userId: '', value: '{"akzent":"red;}"}', geaendertAm: now },
+      {
+        key: 'branding.bilder',
+        userId: '',
+        value: '{"logoBanner":"abcdef0123456789","logoPdf":"../x","icon192":7}',
+        geaendertAm: now,
+      },
+    ])
+    const store = useSettingsStore()
+    store.start()
+    await new Promise<void>((r) => setTimeout(r, 20))
+
+    expect(store.settings.erscheinung.akzent).toBeNull()
+    expect(store.settings.brandingBilder).toEqual({
+      logoBanner: 'abcdef0123456789',
+      logoPdf: null,
+      icon192: null,
+      icon512: null,
+    })
+
+    store.stop()
+  })
+})

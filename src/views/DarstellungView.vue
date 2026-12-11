@@ -1,62 +1,118 @@
 <script setup lang="ts">
-// Appearance page: accent colour, background colour and background gradient
-// (device-local, see `src/stores/erscheinung.ts`) plus the synced light/dark
-// base design. Every change applies immediately — App.vue mirrors the store
-// onto the document root — and the readability check below is computed from
-// the same tokens that are applied.
+// Admin page "Darstellung": the server-wide look for every user — accent
+// colour, background colour, background gradient (global setting
+// `erscheinung`, synced like every other global setting) plus banner logo,
+// PDF logo and app icon (images on the server, see `services/branding`).
+// Light/dark and language stay personal and live in the Account page.
+//
+// Colour edits go into a local draft that is applied to the page at once and
+// saved debounced, so dragging a picker does not queue one sync op per step.
 
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
 import InfoHint from '../components/InfoHint.vue'
-import { useErscheinungStore } from '../stores/erscheinung'
-import { useSettingsStore, type Theme } from '../stores/settings'
+import { useSettingsStore } from '../stores/settings'
 import { useToastStore } from '../stores/toast'
 import {
   AKZENT_VORSCHLAEGE,
+  ERSCHEINUNG_DEFAULTS,
   HINTERGRUND_VORSCHLAEGE,
   BASIS,
   berechneTokens,
   normalisiereHex,
+  parseErscheinung,
+  serialisiereErscheinung,
   verlaufLesbarMachen,
+  type Erscheinung,
 } from '../domain/erscheinung'
-import { effektiverTon } from '../theme'
+import { applyErscheinung, effektiverTon } from '../theme'
+import {
+  brandingBildEntfernen,
+  brandingBildHochladen,
+  brandingBildUrl,
+  type BrandingArt,
+  type BrandingVersionen,
+} from '../services/branding/branding'
+import { ApiError, getApiBaseUrl } from '../auth/api'
+import { jwtLesen } from '../auth/session'
+import { useSyncStore } from '../stores/sync'
 
 const { t } = useI18n()
-const store = useErscheinungStore()
 const settings = useSettingsStore()
 const toast = useToastStore()
 
-const e = computed(() => store.erscheinung)
+function kopie(x: Erscheinung): Erscheinung {
+  return { ...x, verlauf: { ...x.verlauf } }
+}
+
+const entwurf = ref<Erscheinung>(kopie(settings.settings.erscheinung))
+let speicherTimer: ReturnType<typeof setTimeout> | null = null
+
+// Follow changes that arrive via sync while nothing is pending locally.
+watch(
+  () => settings.settings.erscheinung,
+  (neu) => {
+    if (!speicherTimer) entwurf.value = kopie(neu)
+  },
+)
+
+const e = computed(() => entwurf.value)
 const basisTon = computed(() => effektiverTon(settings.settings.theme))
 const tokens = computed(() => berechneTokens(e.value, basisTon.value))
 
-const modi: Array<{ wert: Theme; icon: string }> = [
-  { wert: 'dark', icon: 'mond' },
-  { wert: 'light', icon: 'sonne' },
-  { wert: 'auto', icon: 'geraet' },
-]
-
-async function modusSetzen(wert: Theme): Promise<void> {
-  if (wert !== settings.settings.theme) await settings.setTheme(wert)
+async function speichern(): Promise<void> {
+  speicherTimer = null
+  const wert = entwurf.value
+  if (serialisiereErscheinung(wert) === serialisiereErscheinung(settings.settings.erscheinung)) {
+    return
+  }
+  try {
+    await settings.setErscheinung(kopie(wert))
+  } catch {
+    toast.show({ text: t('view.erscheinung.speicherFehler'), status: 'error' })
+  }
 }
+
+function aendern(
+  teil: Partial<Omit<Erscheinung, 'verlauf'>> & { verlauf?: Partial<Erscheinung['verlauf']> },
+): void {
+  const naechster = parseErscheinung(
+    serialisiereErscheinung({
+      ...entwurf.value,
+      ...teil,
+      verlauf: { ...entwurf.value.verlauf, ...(teil.verlauf ?? {}) },
+    }),
+  )
+  entwurf.value = naechster
+  applyErscheinung(naechster, settings.settings.theme)
+  if (speicherTimer) clearTimeout(speicherTimer)
+  speicherTimer = setTimeout(() => void speichern(), 400)
+}
+
+onBeforeUnmount(() => {
+  if (speicherTimer) {
+    clearTimeout(speicherTimer)
+    void speichern()
+  }
+})
 
 function farbeAusInput(ev: Event): string | null {
   return normalisiereHex((ev.target as HTMLInputElement).value)
 }
 
 function akzentSetzen(farbe: string | null): void {
-  store.aendern({ akzent: farbe })
+  aendern({ akzent: farbe })
 }
 function hintergrundSetzen(farbe: string | null): void {
-  store.aendern({ hintergrund: farbe })
+  aendern({ hintergrund: farbe })
 }
 function verlaufFarbeSetzen(farbe: string | null): void {
-  if (farbe) store.aendern({ verlauf: { farbe } })
+  if (farbe) aendern({ verlauf: { farbe } })
 }
 function winkelSetzen(ev: Event): void {
   const wert = Number((ev.target as HTMLInputElement).value)
-  if (Number.isFinite(wert)) store.aendern({ verlauf: { winkel: wert } })
+  if (Number.isFinite(wert)) aendern({ verlauf: { winkel: wert } })
 }
 
 // Value shown in the native colour pickers when "default" is active.
@@ -68,11 +124,11 @@ const verlaufProblem = computed(() =>
 )
 
 function verlaufReparieren(): void {
-  store.aendern({ verlauf: { farbe: verlaufLesbarMachen(e.value, basisTon.value) } })
+  aendern({ verlauf: { farbe: verlaufLesbarMachen(e.value, basisTon.value) } })
 }
 
 function zuruecksetzen(): void {
-  store.zuruecksetzen()
+  aendern(kopie(ERSCHEINUNG_DEFAULTS))
   toast.show({ text: t('view.erscheinung.zurueckgesetzt'), status: 'success' })
 }
 
@@ -80,10 +136,80 @@ function zuruecksetzen(): void {
 const vorschauStil = computed(() => ({
   background: tokens.value.seitenHintergrund ?? 'var(--bg-app)',
 }))
+
+// --- Logos & app icon ------------------------------------------------------
+
+type BildZiel = 'logoBanner' | 'logoPdf' | 'icon'
+
+const bildZiele: Array<{ ziel: BildZiel; art: BrandingArt }> = [
+  { ziel: 'logoBanner', art: 'logoBanner' },
+  { ziel: 'logoPdf', art: 'logoPdf' },
+  { ziel: 'icon', art: 'icon512' },
+]
+
+const bildBeschaeftigt = ref<BildZiel | null>(null)
+// Versions the server just returned, shown until the next sync pull brings
+// the same marker into the settings store.
+const frischeVersionen = ref<BrandingVersionen | null>(null)
+const sync = useSyncStore()
+
+watch(
+  () => settings.settings.brandingBilder,
+  () => {
+    frischeVersionen.value = null
+  },
+)
+
+function nachBildAenderung(versionen: BrandingVersionen): void {
+  frischeVersionen.value = versionen
+  void sync.syncNow(getApiBaseUrl(), () => jwtLesen()).catch(() => undefined)
+}
+
+function bildVorschau(art: BrandingArt): string | null {
+  const v = (frischeVersionen.value ?? settings.settings.brandingBilder)[art]
+  return v ? brandingBildUrl(art, v) : null
+}
+
+function fehlerText(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 0) return t('view.erscheinung.bildOffline')
+    return t('view.erscheinung.bildFehler', { grund: err.message })
+  }
+  if (err instanceof TypeError) return t('view.erscheinung.bildOffline')
+  return t('view.erscheinung.bildUngueltig')
+}
+
+async function bildGewaehlt(ziel: BildZiel, ev: Event): Promise<void> {
+  const input = ev.target as HTMLInputElement
+  const datei = input.files?.[0]
+  input.value = ''
+  if (!datei) return
+  bildBeschaeftigt.value = ziel
+  try {
+    nachBildAenderung(await brandingBildHochladen(ziel, datei))
+    toast.show({ text: t('view.erscheinung.bildGespeichert'), status: 'success' })
+  } catch (err) {
+    toast.show({ text: fehlerText(err), status: 'error' })
+  } finally {
+    bildBeschaeftigt.value = null
+  }
+}
+
+async function bildEntfernen(ziel: BildZiel): Promise<void> {
+  bildBeschaeftigt.value = ziel
+  try {
+    nachBildAenderung(await brandingBildEntfernen(ziel))
+    toast.show({ text: t('view.erscheinung.bildEntfernt'), status: 'success' })
+  } catch (err) {
+    toast.show({ text: fehlerText(err), status: 'error' })
+  } finally {
+    bildBeschaeftigt.value = null
+  }
+}
 </script>
 
 <template>
-  <section class="view erscheinung">
+  <section class="view darstellung">
     <header class="view-head">
       <h1>
         <span class="icon-tile lg"><AppIcon name="erscheinung" /></span>
@@ -94,23 +220,9 @@ const vorschauStil = computed(() => ({
 
     <div class="layout">
       <div class="controls">
-        <div class="card">
-          <h2>{{ t('view.erscheinung.modus') }}</h2>
-          <div class="segmented" role="radiogroup" :aria-label="t('view.erscheinung.modus')">
-            <button
-              v-for="m in modi"
-              :key="m.wert"
-              type="button"
-              role="radio"
-              :aria-checked="settings.settings.theme === m.wert"
-              :class="{ aktiv: settings.settings.theme === m.wert }"
-              @click="modusSetzen(m.wert)"
-            >
-              <AppIcon :name="m.icon" />{{ t(`view.settings.themes.${m.wert}`) }}
-            </button>
-          </div>
-          <p class="hint">{{ t('view.erscheinung.lokalHinweis') }}</p>
-        </div>
+        <p class="hint server-hinweis">
+          <AppIcon name="info" />{{ t('view.erscheinung.serverHinweis') }}
+        </p>
 
         <div class="card">
           <h2>{{ t('view.erscheinung.akzent') }}</h2>
@@ -203,9 +315,7 @@ const vorschauStil = computed(() => ({
               type="checkbox"
               role="switch"
               :checked="e.verlauf.aktiv"
-              @change="
-                store.aendern({ verlauf: { aktiv: ($event.target as HTMLInputElement).checked } })
-              "
+              @change="aendern({ verlauf: { aktiv: ($event.target as HTMLInputElement).checked } })"
             />
             <span>{{ t('view.erscheinung.verlaufAn') }}</span>
           </label>
@@ -248,7 +358,7 @@ const vorschauStil = computed(() => ({
                   type="button"
                   :class="{ aktiv: e.verlauf.art === art }"
                   :aria-pressed="e.verlauf.art === art"
-                  @click="store.aendern({ verlauf: { art } })"
+                  @click="aendern({ verlauf: { art } })"
                 >
                   {{ t(`view.erscheinung.arten.${art}`) }}
                 </button>
@@ -278,6 +388,52 @@ const vorschauStil = computed(() => ({
               />
             </label>
           </div>
+        </div>
+
+        <div class="card">
+          <h2>{{ t('view.erscheinung.bilder') }}</h2>
+          <p class="hint">{{ t('view.erscheinung.bilderHint') }}</p>
+          <ul class="bilder">
+            <li v-for="b in bildZiele" :key="b.ziel" class="bild-zeile">
+              <div class="bild-vorschau" :class="{ icon: b.ziel === 'icon' }">
+                <img v-if="bildVorschau(b.art)" :src="bildVorschau(b.art)!" alt="" />
+                <img v-else-if="b.ziel !== 'logoPdf'" src="/castel-logo.png" alt="" />
+                <AppIcon v-else name="archiv" />
+              </div>
+              <div class="bild-text">
+                <strong>{{ t(`view.erscheinung.bild.${b.ziel}`) }}</strong>
+                <small>{{ t(`view.erscheinung.bild.${b.ziel}Hint`) }}</small>
+                <small v-if="!bildVorschau(b.art)" class="bild-status">
+                  {{
+                    b.ziel === 'logoPdf'
+                      ? t('view.erscheinung.keinBild')
+                      : t('view.erscheinung.standardBild')
+                  }}
+                </small>
+              </div>
+              <div class="bild-aktionen">
+                <label class="btn" :class="{ disabled: bildBeschaeftigt !== null }">
+                  <AppIcon name="plus" />{{ t('view.erscheinung.bildWaehlen') }}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    class="sr-only"
+                    :disabled="bildBeschaeftigt !== null"
+                    @change="bildGewaehlt(b.ziel, $event)"
+                  />
+                </label>
+                <button
+                  v-if="bildVorschau(b.art)"
+                  type="button"
+                  class="danger"
+                  :disabled="bildBeschaeftigt !== null"
+                  @click="bildEntfernen(b.ziel)"
+                >
+                  <AppIcon name="close" />{{ t('view.erscheinung.bildEntfernen') }}
+                </button>
+              </div>
+            </li>
+          </ul>
         </div>
       </div>
 
@@ -334,6 +490,75 @@ const vorschauStil = computed(() => ({
 </template>
 
 <style scoped>
+.server-hinweis {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+.bilder {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.bild-zeile {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+.bild-vorschau {
+  width: 4.5rem;
+  height: 3rem;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text-muted);
+  overflow: hidden;
+}
+.bild-vorschau.icon {
+  width: 3rem;
+  justify-self: center;
+}
+.bild-vorschau img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.bild-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bild-text small {
+  color: var(--text-muted);
+}
+.bild-status {
+  font-style: italic;
+}
+.bild-aktionen {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.bild-aktionen .disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
 .view-head h1 {
   display: flex;
   align-items: center;

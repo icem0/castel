@@ -456,8 +456,8 @@ export default {
         info: {
           account:
             'Dein persönliches Konto: Anzeigename, Sprache und Design. Wirkt sofort und nur für dich.',
-          erscheinung:
-            'Akzentfarbe, Hintergrund und Farbverlauf für dieses Gerät — mit Lesbarkeits-Prüfung.',
+          darstellung:
+            'Farben, Farbverlauf, Logos und App-Icon für alle Benutzer — mit Lesbarkeits-Prüfung.',
           passwortAendern: 'Das Passwort deines eigenen Kontos ändern.',
           ersteSchritte:
             'Hilfe & erste Schritte: wie die App funktioniert, wie du sie installierst und was bei Problemen hilft.',
@@ -495,11 +495,31 @@ export default {
       },
     },
     erscheinung: {
-      h1: 'Farben & Hintergrund',
-      be: 'Akzentfarbe, Hintergrundfarbe und Farbverlauf dieses Geräts. Wirkt sofort und offline; Lesbarkeit wird automatisch geprüft.',
-      lokalHinweis:
-        'Gilt für dieses Gerät. Hell/Dunkel bleibt eine Konto-Einstellung und wird synchronisiert.',
-      modus: 'Grund-Design',
+      h1: 'Darstellung',
+      be: 'Das Erscheinungsbild für alle Benutzer: Akzentfarbe, Hintergrund, Farbverlauf, Logos und App-Icon. Wird auf allen Geräten übernommen; Hell/Dunkel und Sprache wählt jeder selbst im Account.',
+      serverHinweis:
+        'Gilt für alle Benutzer und Geräte. Die Vorschau nutzt dein eigenes Hell/Dunkel.',
+      bilder: 'Logos & App-Icon',
+      bilderHint:
+        'PNG, JPEG oder WebP. Bilder werden verkleinert und als PNG gespeichert. Zum Hochladen und Entfernen musst du online sein.',
+      bild: {
+        logoBanner: 'Logo im Banner',
+        logoBannerHint: 'Oben links in der Kopfzeile und auf der Anmeldeseite.',
+        logoPdf: 'Logo für PDFs',
+        logoPdfHint: 'Oben rechts auf Inventur-, Archiv- und Nachweis-PDFs.',
+        icon: 'App-Icon',
+        iconHint:
+          'Favicon und Icon der installierten App. Am besten quadratisch. Bereits installierte Apps zeigen ein neues Icon oft erst nach Neuinstallation.',
+      },
+      standardBild: 'Standard',
+      keinBild: 'Kein Logo',
+      bildWaehlen: 'Bild wählen',
+      bildEntfernen: 'Entfernen',
+      bildGespeichert: 'Bild gespeichert.',
+      bildEntfernt: 'Bild entfernt.',
+      bildFehler: 'Das Bild konnte nicht gespeichert werden: {grund}',
+      bildOffline: 'Keine Verbindung zum Server. Bilder kannst du nur online ändern.',
+      bildUngueltig: 'Die Datei ist kein lesbares PNG-, JPEG- oder WebP-Bild.',
       akzent: 'Akzentfarbe',
       akzentHint: 'Für Buttons, Links, aktive Menüpunkte und Symbole.',
       akzentStandard: 'Standard (Indigo)',
@@ -535,10 +555,10 @@ export default {
         'Die Akzentfarbe wurde für die Lesbarkeit leicht aufgehellt bzw. abgedunkelt.',
       verlaufAnpassen: 'Verlaufsfarbe lesbar machen',
       zuruecksetzen: 'Alles zurücksetzen',
-      zurueckgesetzt: 'Farben zurückgesetzt.',
+      zurueckgesetzt: 'Farben für alle Benutzer zurückgesetzt.',
+      speicherFehler: 'Die Darstellung konnte nicht gespeichert werden.',
     },
     account: {
-      farbenLink: 'Farben & Hintergrund anpassen',
       h1: 'Account',
       be: 'Persönliche Einstellungen deines Kontos: Anzeigename, Sprache und Design. Alles nur für dich, wirkt sofort.',
     },

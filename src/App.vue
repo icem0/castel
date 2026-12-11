@@ -17,8 +17,8 @@ import { getDb } from './db/database'
 import type { InventurStichtag } from './db/types'
 import { berechneInventurErinnerung, istAbgeschlossen } from './domain/inventur/erinnerung'
 import { getApiBaseUrl, ApiError, serverMeldung } from './auth/api'
-import { applyErscheinung, applyTheme } from './theme'
-import { useErscheinungStore } from './stores/erscheinung'
+import { applyBrandingIcons, applyErscheinung, applyTheme } from './theme'
+import { brandingBildUrl } from './services/branding/branding'
 
 import { discardQuarantine, releaseQuarantine, zaehleAbweichungen } from './services/sync/worker'
 import { istMobilLayout, MOBILE_LAYOUT_QUERY } from './services/layout'
@@ -51,7 +51,6 @@ const router = useRouter()
 const route = useRoute()
 
 const settings = useSettingsStore()
-const erscheinungStore = useErscheinungStore()
 const standort = useStandortStore()
 const artikel = useArtikelStore()
 const artikelMindestbestand = useArtikelStandortMindestbestandStore()
@@ -189,8 +188,8 @@ function onDocumentClick(e: MouseEvent): void {
 // Theme is a per-user setting. The store is refreshed via Dexie liveQuery,
 // so the document switches as soon as the local write lands — no server
 // round-trip needed.
-// The appearance (accent, background, gradient) is device-local and layered
-// on top; `systemTon` re-runs the effect when the OS switches light/dark
+// The server-wide appearance (accent, background, gradient — admin page
+// "Darstellung") is layered on top; `systemTon` re-runs the effect when the OS switches light/dark
 // while the design is set to `auto`.
 const systemTon = ref(0)
 if (typeof window !== 'undefined' && window.matchMedia) {
@@ -201,8 +200,24 @@ if (typeof window !== 'undefined' && window.matchMedia) {
 watchEffect(() => {
   void systemTon.value
   applyTheme(settings.settings.theme)
-  applyErscheinung(erscheinungStore.erscheinung, settings.settings.theme)
+  applyErscheinung(settings.settings.erscheinung, settings.settings.theme)
 })
+watchEffect(() => {
+  applyBrandingIcons(settings.settings.brandingBilder)
+})
+
+// Banner logo from the admin "Darstellung", else the built-in one.
+const brandLogo = computed(() => {
+  const v = settings.settings.brandingBilder.logoBanner
+  return v ? brandingBildUrl('logoBanner', v) : '/castel-logo.png'
+})
+
+// The appearance used to be device-local; drop the leftover value.
+try {
+  localStorage.removeItem('castel.erscheinung')
+} catch {
+  // storage blocked — nothing to clean up
+}
 
 // The Akkutausch tool is opt-in. When the setting is off (or an admin just
 // disabled it), leave its routes immediately. Waiting for `geladen` prevents
@@ -931,7 +946,7 @@ function formatRelativ(iso: string | null): string {
     </div>
     <header class="app-header">
       <div class="brand">
-        <img src="/castel-logo.png" alt="" class="brand-logo" width="32" height="32" />
+        <img :src="brandLogo" alt="" class="brand-logo" width="32" height="32" />
         <strong>{{
           settings.settings.companyName
             ? `${settings.settings.companyName} @ castel`
@@ -1511,8 +1526,10 @@ function formatRelativ(iso: string | null): string {
 }
 
 .brand-logo {
-  width: 32px;
+  width: auto;
+  max-width: 120px;
   height: 32px;
+  object-fit: contain;
   border-radius: var(--radius-sm);
 }
 

@@ -49,12 +49,6 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
         infoKey: 'view.settings.menu.info.account',
       },
       {
-        to: '/einstellungen/erscheinung',
-        icon: 'erscheinung',
-        labelKey: 'view.erscheinung.h1',
-        infoKey: 'view.settings.menu.info.erscheinung',
-      },
-      {
         to: '/passwort-aendern',
         icon: 'passwort',
         labelKey: 'view.settings.passwortAendern',
@@ -194,6 +188,13 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
         icon: 'allgemein',
         labelKey: 'view.settings.general',
         infoKey: 'view.settings.menu.info.general',
+        darf: () => auth.hat('globalEinstellung'),
+      },
+      {
+        to: '/einstellungen/darstellung',
+        icon: 'erscheinung',
+        labelKey: 'view.erscheinung.h1',
+        infoKey: 'view.settings.menu.info.darstellung',
         darf: () => auth.hat('globalEinstellung'),
       },
       {
