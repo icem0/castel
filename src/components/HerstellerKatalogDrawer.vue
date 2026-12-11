@@ -770,7 +770,7 @@ function onTaste(e: KeyboardEvent): void {
   align-self: flex-start;
   border: none;
   background: none;
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
   padding: 0;
   font-size: 0.82rem;

@@ -354,7 +354,7 @@ const leer = computed(
 
 .zeitraum-btn.aktiv {
   background: var(--accent-bg);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -387,7 +387,7 @@ a.stat-card:hover {
   font-size: 2.1rem;
   font-weight: 700;
   line-height: 1;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .stat-card span {

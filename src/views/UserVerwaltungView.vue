@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppIcon from '../components/AppIcon.vue'
 import InfoHint from '../components/InfoHint.vue'
 import { ref, onMounted, computed } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -457,19 +458,7 @@ function formatDatum(iso: string | null): string {
             :aria-label="kopiert ? 'Kopiert' : 'Einmalpasswort in die Zwischenablage kopieren'"
             @click="kopiereEinmalpasswort"
           >
-            <svg
-              class="icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-            </svg>
+            <AppIcon :name="kopiert ? 'check' : 'copy'" />
           </button>
         </div>
         <div class="reset-actions">
@@ -594,7 +583,8 @@ function formatDatum(iso: string | null): string {
   color: var(--text-strong);
   border-color: var(--text-strong);
 }
-.copy-btn .icon {
+.copy-btn .app-icon {
+  margin: 0;
   width: 1.05rem;
   height: 1.05rem;
   display: block;

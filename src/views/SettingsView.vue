@@ -49,8 +49,14 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
         infoKey: 'view.settings.menu.info.account',
       },
       {
+        to: '/einstellungen/erscheinung',
+        icon: 'erscheinung',
+        labelKey: 'view.erscheinung.h1',
+        infoKey: 'view.settings.menu.info.erscheinung',
+      },
+      {
         to: '/passwort-aendern',
-        icon: 'account',
+        icon: 'passwort',
         labelKey: 'view.settings.passwortAendern',
         infoKey: 'view.settings.menu.info.passwortAendern',
       },
@@ -63,7 +69,7 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
     ],
   },
   {
-    titleKey: 'view.settings.benachrichtigengs',
+    titleKey: 'view.settings.benachrichtigungen',
     icon: 'notifications',
     items: [
       {
@@ -82,7 +88,7 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
   },
   {
     titleKey: 'view.settings.lager',
-    icon: 'dashboard',
+    icon: 'standorte',
     items: [
       {
         to: '/standorte',
@@ -106,7 +112,7 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
       },
       {
         to: '/einstellungen/inventur/archiv',
-        icon: 'inventur',
+        icon: 'archiv',
         labelKey: 'view.settings.inventurArchiv',
         infoKey: 'view.settings.menu.info.inventurArchiv',
         darf: () => auth.hat('inventur.lesen'),
@@ -132,7 +138,7 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
       },
       {
         to: '/import',
-        icon: 'tools',
+        icon: 'import',
         labelKey: 'view.settings.csvImport',
         infoKey: 'view.settings.menu.info.csvImport',
         darf: () => auth.hat('import.fuehren'),
@@ -145,35 +151,35 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
     items: [
       {
         to: '/einstellungen/artikel-typen',
-        icon: 'stammdaten',
+        icon: 'artikelTypen',
         labelKey: 'view.artikelTypen.h1',
         infoKey: 'view.settings.menu.info.artikelTypen',
         darf: () => auth.hat('stammdaten.verwalten'),
       },
       {
         to: '/einstellungen/akku-typen',
-        icon: 'stammdaten',
+        icon: 'akkuTypen',
         labelKey: 'view.akkuTypen.h1',
         infoKey: 'view.settings.menu.info.akkuTypen',
         darf: () => auth.hat('stammdaten.verwalten') && settings.settings.akkutauschAktiv,
       },
       {
         to: '/einstellungen/kommissionen',
-        icon: 'stammdaten',
+        icon: 'kommission',
         labelKey: 'view.kommissionen.h1',
         infoKey: 'view.settings.menu.info.kommissionen',
         darf: () => auth.hat('stammdaten.verwalten'),
       },
       {
         to: '/einstellungen/hersteller',
-        icon: 'stammdaten',
+        icon: 'hersteller',
         labelKey: 'view.hersteller.h1',
         infoKey: 'view.settings.menu.info.hersteller',
         darf: () => auth.hat('stammdaten.verwalten'),
       },
       {
         to: '/einstellungen/artikel-kataloge',
-        icon: 'stammdaten',
+        icon: 'katalog',
         labelKey: 'view.settings.artikelKataloge',
         infoKey: 'view.settings.menu.info.artikelKataloge',
       },
@@ -185,28 +191,28 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
     items: [
       {
         to: '/einstellungen/general',
-        icon: 'administration',
+        icon: 'allgemein',
         labelKey: 'view.settings.general',
         infoKey: 'view.settings.menu.info.general',
         darf: () => auth.hat('globalEinstellung'),
       },
       {
         to: '/einstellungen/user',
-        icon: 'administration',
+        icon: 'benutzer',
         labelKey: 'view.settings.benutzerVerwaltung',
         infoKey: 'view.settings.menu.info.benutzerVerwaltung',
         darf: () => auth.hat('benutzer.verwalten'),
       },
       {
         to: '/einstellungen/rollen',
-        icon: 'administration',
+        icon: 'rollen',
         labelKey: 'view.settings.rollenVerwaltung',
         infoKey: 'view.settings.menu.info.rollenVerwaltung',
         darf: () => auth.hat('benutzer.verwalten'),
       },
       {
         to: '/einstellungen/entwicklung',
-        icon: 'administration',
+        icon: 'entwicklung',
         labelKey: 'view.settings.entwicklung',
         infoKey: 'view.settings.menu.info.entwicklung',
         darf: () => auth.hat('entwicklung'),
@@ -219,20 +225,20 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
     items: [
       {
         to: '/einstellungen/geraet',
-        icon: 'daten',
+        icon: 'geraet',
         labelKey: 'view.settings.geraet',
         infoKey: 'view.settings.menu.info.geraet',
       },
       {
         to: '/einstellungen/backup',
-        icon: 'daten',
+        icon: 'backup',
         labelKey: 'view.settings.backup',
         infoKey: 'view.settings.menu.info.backup',
         darf: () => auth.hat('backup.verwalten'),
       },
       {
         to: '/einstellungen/api-keys',
-        icon: 'daten',
+        icon: 'apiKey',
         labelKey: 'view.settings.apiKeys',
         infoKey: 'view.settings.menu.info.apiKeys',
         darf: () => auth.hat('apiKey.verwalten'),
@@ -287,13 +293,15 @@ const angeigt = computed(() => {
     <p v-if="angeigt.length === 0" class="hint">{{ t('view.settings.menu.leer') }}</p>
 
     <template v-for="s in angeigt" :key="s.titleKey">
-      <h2>
+      <h2 class="menu-section">
         <AppIcon :name="s.icon" />
         {{ t(s.titleKey) }}
       </h2>
       <div class="card quick-links">
         <div v-for="m in s.items" :key="m.to" class="menu-row">
-          <RouterLink :to="m.to"> <AppIcon :name="m.icon" />{{ t(m.labelKey) }} </RouterLink>
+          <RouterLink :to="m.to">
+            <span class="icon-tile"><AppIcon :name="m.icon" /></span>{{ t(m.labelKey) }}
+          </RouterLink>
           <InfoHint :text="t(m.infoKey)" />
         </div>
       </div>
@@ -324,10 +332,23 @@ const angeigt = computed(() => {
   flex: 1;
   display: inline-flex;
   align-items: center;
-  padding: 0.65rem 0.7rem;
+  gap: 0.75rem;
+  padding: 0.5rem 0.6rem;
   font-weight: 500;
   color: var(--text-strong, inherit);
   border-radius: inherit;
+}
+.menu-section {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  margin: 1.5rem 0 0.5rem 0.25rem;
+}
+.menu-section .app-icon {
+  color: var(--accent-text);
 }
 .menu-row .info-hint {
   margin-left: auto;
@@ -342,7 +363,7 @@ const angeigt = computed(() => {
   max-width: 26rem;
   box-sizing: border-box;
   padding: 0.6rem 0.85rem;
-  border-radius: var(--radius, 8px);
+  border-radius: var(--radius-sm);
   background: var(--bg-input, transparent);
   border: 1px solid var(--border, #ccc);
   transition: border-color 0.15s ease-out;

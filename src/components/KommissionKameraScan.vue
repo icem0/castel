@@ -597,7 +597,7 @@ async function neueKommissionAnlegen(): Promise<void> {
 .crop-label {
   pointer-events: none;
   z-index: 20;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 0.65rem;
   font-weight: 600;
   letter-spacing: 0.04em;

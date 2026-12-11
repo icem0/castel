@@ -38,6 +38,7 @@ import KommissionView from '../views/KommissionView.vue'
 import StandortListView from '../views/StandortListView.vue'
 import SettingsView from '../views/SettingsView.vue'
 import AccountView from '../views/AccountView.vue'
+import ErscheinungView from '../views/ErscheinungView.vue'
 import BenachrichtigengView from '../views/BenachrichtigengView.vue'
 import GeneralView from '../views/GeneralView.vue'
 import DevelopmentView from '../views/DevelopmentView.vue'
@@ -109,6 +110,13 @@ const routes: RouteRecordRaw[] = [
     path: '/einstellungen/account',
     name: 'einstellungen-account',
     component: AccountView,
+  },
+  {
+    // Appearance (theme, accent, background, gradient). Device-local and
+    // open to every signed-in role.
+    path: '/einstellungen/erscheinung',
+    name: 'einstellungen-erscheinung',
+    component: ErscheinungView,
   },
   {
     // Alarm tracking is not admin-only: every role may follow its minimum-stock

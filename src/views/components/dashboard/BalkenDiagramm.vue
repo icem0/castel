@@ -78,7 +78,7 @@ function breite(value: number): string {
 }
 
 .balken-label:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .balken-wert {

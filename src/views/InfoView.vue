@@ -9,6 +9,7 @@
 // - Button "Tutorial jetzt zeigen" zum manuellen Öffnen, falls man es
 //   doch nochmal sehen will
 
+import AppIcon from '../components/AppIcon.vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -105,7 +106,9 @@ function zumDashboard(): void {
 
     <div class="card">
       <button type="button" class="acc-head" :aria-expanded="offen.ios" @click="toggle('ios')">
-        <span class="acc-icon" aria-hidden="true">{{ offen.ios ? '▾' : '▸' }}</span>
+        <span class="acc-icon" aria-hidden="true"
+          ><AppIcon :name="offen.ios ? 'chevronRunter' : 'chevronRechts'"
+        /></span>
         <span class="acc-title">{{ t('view.info.iosTitel') }}</span>
       </button>
       <div v-if="offen.ios" class="acc-body">
@@ -127,7 +130,9 @@ function zumDashboard(): void {
         :aria-expanded="offen.android"
         @click="toggle('android')"
       >
-        <span class="acc-icon" aria-hidden="true">{{ offen.android ? '▾' : '▸' }}</span>
+        <span class="acc-icon" aria-hidden="true"
+          ><AppIcon :name="offen.android ? 'chevronRunter' : 'chevronRechts'"
+        /></span>
         <span class="acc-title">{{ t('view.info.androidTitel') }}</span>
       </button>
       <div v-if="offen.android" class="acc-body">
@@ -158,7 +163,9 @@ function zumDashboard(): void {
 
     <div class="card">
       <button type="button" class="acc-head" :aria-expanded="offen.warum" @click="toggle('warum')">
-        <span class="acc-icon" aria-hidden="true">{{ offen.warum ? '▾' : '▸' }}</span>
+        <span class="acc-icon" aria-hidden="true"
+          ><AppIcon :name="offen.warum ? 'chevronRunter' : 'chevronRechts'"
+        /></span>
         <span class="acc-title">{{ t('view.info.warumTitel') }}</span>
       </button>
       <div v-if="offen.warum" class="acc-body">
@@ -178,7 +185,9 @@ function zumDashboard(): void {
         :aria-expanded="offen.probleme"
         @click="toggle('probleme')"
       >
-        <span class="acc-icon" aria-hidden="true">{{ offen.probleme ? '▾' : '▸' }}</span>
+        <span class="acc-icon" aria-hidden="true"
+          ><AppIcon :name="offen.probleme ? 'chevronRunter' : 'chevronRechts'"
+        /></span>
         <span class="acc-title">{{ t('view.info.problemeTitel') }}</span>
       </button>
       <div v-if="offen.probleme" class="acc-body">
@@ -277,14 +286,12 @@ function zumDashboard(): void {
   text-align: left;
 }
 .acc-head:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .acc-icon {
-  font-family: var(--mono);
-  font-size: 0.85rem;
   color: var(--text-muted);
-  width: 1rem;
-  display: inline-block;
+  display: inline-grid;
+  --icon-trail: 0;
 }
 .acc-title {
   flex: 1;
@@ -302,7 +309,7 @@ function zumDashboard(): void {
   line-height: 1.45;
 }
 .steps li::marker {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -354,7 +361,7 @@ function zumDashboard(): void {
 }
 .actions button.primary {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 .actions button.primary:hover {

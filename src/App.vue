@@ -17,7 +17,8 @@ import { getDb } from './db/database'
 import type { InventurStichtag } from './db/types'
 import { berechneInventurErinnerung, istAbgeschlossen } from './domain/inventur/erinnerung'
 import { getApiBaseUrl, ApiError, serverMeldung } from './auth/api'
-import { applyTheme } from './theme'
+import { applyErscheinung, applyTheme } from './theme'
+import { useErscheinungStore } from './stores/erscheinung'
 
 import { discardQuarantine, releaseQuarantine, zaehleAbweichungen } from './services/sync/worker'
 import { istMobilLayout, MOBILE_LAYOUT_QUERY } from './services/layout'
@@ -50,6 +51,7 @@ const router = useRouter()
 const route = useRoute()
 
 const settings = useSettingsStore()
+const erscheinungStore = useErscheinungStore()
 const standort = useStandortStore()
 const artikel = useArtikelStore()
 const artikelMindestbestand = useArtikelStandortMindestbestandStore()
@@ -187,8 +189,19 @@ function onDocumentClick(e: MouseEvent): void {
 // Theme is a per-user setting. The store is refreshed via Dexie liveQuery,
 // so the document switches as soon as the local write lands — no server
 // round-trip needed.
+// The appearance (accent, background, gradient) is device-local and layered
+// on top; `systemTon` re-runs the effect when the OS switches light/dark
+// while the design is set to `auto`.
+const systemTon = ref(0)
+if (typeof window !== 'undefined' && window.matchMedia) {
+  window
+    .matchMedia('(prefers-color-scheme: light)')
+    .addEventListener?.('change', () => systemTon.value++)
+}
 watchEffect(() => {
+  void systemTon.value
   applyTheme(settings.settings.theme)
+  applyErscheinung(erscheinungStore.erscheinung, settings.settings.theme)
 })
 
 // The Akkutausch tool is opt-in. When the setting is off (or an admin just
@@ -965,29 +978,22 @@ function formatRelativ(iso: string | null): string {
           :title="t('app.nav.einstellungen')"
           :aria-label="t('app.nav.einstellungen')"
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path
-              d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"
-            />
-          </svg>
+          <AppIcon name="einstellungen" />
         </RouterLink>
         <div v-if="auth.session" class="user-chip" :title="`Angemeldet als ${auth.session.email}`">
           <span class="user-role">{{
             auth.rollen.length > 0 ? auth.rollen.join(' + ') : 'user'
           }}</span>
           <span class="user-email">{{ auth.session.email }}</span>
-          <button type="button" class="logout-btn" title="Abmelden" @click="abmelden">⏻</button>
+          <button
+            type="button"
+            class="logout-btn"
+            title="Abmelden"
+            aria-label="Abmelden"
+            @click="abmelden"
+          >
+            <AppIcon name="abmelden" />
+          </button>
         </div>
         <button
           type="button"
@@ -1118,48 +1124,9 @@ function formatRelativ(iso: string | null): string {
           "
           @click="copyVersion"
         >
-          <svg
-            v-if="copyStatus === 'idle'"
-            class="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-          </svg>
-          <svg
-            v-else-if="copyStatus === 'ok'"
-            class="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <polyline points="20 6 9 17 4 12"></polyline>
-          </svg>
-          <svg
-            v-else
-            class="icon"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
+          <AppIcon
+            :name="copyStatus === 'idle' ? 'copy' : copyStatus === 'ok' ? 'check' : 'fehler'"
+          />
         </button>
         <button type="button" @click="closeVersion">Schließen</button>
       </div>
@@ -1218,48 +1185,11 @@ function formatRelativ(iso: string | null): string {
             "
             @click="copyError"
           >
-            <svg
-              v-if="copyErrorStatus === 'idle'"
-              class="icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-            </svg>
-            <svg
-              v-else-if="copyErrorStatus === 'ok'"
-              class="icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
-            <svg
-              v-else
-              class="icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="12" y1="8" x2="12" y2="12"></line>
-              <line x1="12" y1="16" x2="12.01" y2="16"></line>
-            </svg>
+            <AppIcon
+              :name="
+                copyErrorStatus === 'idle' ? 'copy' : copyErrorStatus === 'ok' ? 'check' : 'fehler'
+              "
+            />
           </button>
         </div>
       </dl>
@@ -1281,48 +1211,11 @@ function formatRelativ(iso: string | null): string {
             "
             @click="copyError"
           >
-            <svg
-              v-if="copyErrorStatus === 'idle'"
-              class="icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-            </svg>
-            <svg
-              v-else-if="copyErrorStatus === 'ok'"
-              class="icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
-            <svg
-              v-else
-              class="icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="12" y1="8" x2="12" y2="12"></line>
-              <line x1="12" y1="16" x2="12.01" y2="16"></line>
-            </svg>
+            <AppIcon
+              :name="
+                copyErrorStatus === 'idle' ? 'copy' : copyErrorStatus === 'ok' ? 'check' : 'fehler'
+              "
+            />
           </button>
         </div>
         <dl class="sync-diag">
@@ -1592,19 +1485,27 @@ function formatRelativ(iso: string | null): string {
      env() schiebt den Header bei Cutout/Statusleiste nach unten. */
   padding-top: max(0.7rem, env(safe-area-inset-top, 0px));
   border-bottom: 1px solid var(--border);
-  background: var(--bg-header);
+  /* Slightly translucent so a background gradient shows through. */
+  background: color-mix(in srgb, var(--bg-header) 88%, transparent);
+  backdrop-filter: saturate(1.4) blur(14px);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
   position: sticky;
   top: 0;
   z-index: 10;
 }
 
 .brand {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 0.6rem;
 }
 
 .brand strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -1619,6 +1520,10 @@ function formatRelativ(iso: string | null): string {
   display: flex;
   gap: 0.25rem;
   flex: 1;
+  /* Narrow desktop widths: scroll the nav instead of overlapping the brand. */
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .app-header nav a {
@@ -1636,14 +1541,14 @@ function formatRelativ(iso: string | null): string {
 }
 
 .app-header nav a:hover {
-  background: rgba(99, 102, 241, 0.06);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--text-strong);
   text-decoration: none;
 }
 
 .app-header nav a.router-link-active {
   background: var(--accent-bg);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .app-header nav .nav-group-label {
@@ -1660,7 +1565,7 @@ function formatRelativ(iso: string | null): string {
 
 .app-header nav a.scan-link {
   background: var(--accent-bg);
-  color: var(--accent);
+  color: var(--accent-text);
   margin-left: 0.5rem;
 }
 
@@ -1671,7 +1576,7 @@ function formatRelativ(iso: string | null): string {
 
 .app-header nav a.scan-link.router-link-active {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
 }
 
 .app-header nav a.inventur-countdown-link {
@@ -1688,13 +1593,13 @@ function formatRelativ(iso: string | null): string {
 }
 
 .app-header nav a.inventur-countdown-link:hover {
-  background: rgba(99, 102, 241, 0.06);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--text-strong);
 }
 
 .app-header nav a.inventur-countdown-link.router-link-active {
   background: var(--accent-bg);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .app-header nav a.inventur-countdown-link.aktiv {
@@ -1720,6 +1625,8 @@ function formatRelativ(iso: string | null): string {
 }
 
 .settings-link {
+  --icon-trail: 0;
+  --icon-size: 1.25rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1736,14 +1643,14 @@ function formatRelativ(iso: string | null): string {
 }
 
 .settings-link:hover {
-  background: rgba(99, 102, 241, 0.06);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   color: var(--text-strong);
   text-decoration: none;
 }
 
 .settings-link.router-link-active {
   background: var(--accent-bg);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .user-chip {
@@ -1759,7 +1666,7 @@ function formatRelativ(iso: string | null): string {
 
 .user-role {
   background: var(--accent-bg);
-  color: var(--accent);
+  color: var(--accent-text);
   padding: 0.05rem 0.4rem;
   border-radius: 999px;
   font-weight: 600;
@@ -1777,16 +1684,19 @@ function formatRelativ(iso: string | null): string {
 }
 
 .logout-btn {
+  --icon-trail: 0;
+  --icon-size: 1rem;
   background: transparent;
   border: none;
-  padding: 0.15rem 0.4rem;
+  padding: 0.25rem;
   font-size: 1rem;
+  color: var(--text-muted);
   cursor: pointer;
   border-radius: 999px;
   line-height: 1;
 }
 .logout-btn:hover {
-  background: rgba(248, 113, 113, 0.15);
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
   color: var(--danger);
 }
 
@@ -1954,7 +1864,7 @@ function formatRelativ(iso: string | null): string {
 }
 .sync-panel-state.state-syncing {
   background: var(--accent-bg);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .sync-panel-state.state-pending,
 .sync-panel-state.state-stale,
@@ -2219,7 +2129,7 @@ function formatRelativ(iso: string | null): string {
 }
 .sync-panel-actions button.primary {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 .sync-panel-actions button.primary:hover:not(:disabled) {
@@ -2324,7 +2234,7 @@ function formatRelativ(iso: string | null): string {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--bg-input);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 0.8rem;
   text-decoration: none;
 }
@@ -2342,7 +2252,7 @@ function formatRelativ(iso: string | null): string {
 }
 
 .version-panel .version-footer-link {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
 }
 
@@ -2389,14 +2299,15 @@ function formatRelativ(iso: string | null): string {
   color: var(--text-strong);
 }
 
-.version-panel .version-actions .copy-btn .icon {
+.version-panel .version-actions .copy-btn .app-icon {
+  margin: 0;
   width: 1.05rem;
   height: 1.05rem;
   display: block;
 }
 
 .version-panel .version-actions .copy-btn.state-ok {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent-border);
 }
 
@@ -2426,14 +2337,15 @@ function formatRelativ(iso: string | null): string {
   border-color: var(--text-muted);
 }
 
-.sync-diag-copy .icon {
+.sync-diag-copy .app-icon {
+  margin: 0;
   width: 0.95rem;
   height: 0.95rem;
   display: block;
 }
 
 .sync-diag-copy.state-ok {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent-border);
 }
 
@@ -2504,7 +2416,14 @@ main {
   min-height: 2.75rem;
 }
 :root[data-layout='mobile'] .bottom-nav a.active {
-  color: var(--accent);
+  color: var(--accent-text);
+}
+/* Active tab: the icon sits in a tinted pill (same tint as .icon-tile). */
+:root[data-layout='mobile'] .bottom-nav a.active:not(.bn-fab) .app-icon {
+  box-sizing: content-box;
+  padding: 0.2rem 0.85rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent-bg);
 }
 :root[data-layout='mobile'] .bottom-nav a .bn-icon {
   font-size: 1.15rem;
@@ -2517,23 +2436,23 @@ main {
 }
 :root[data-layout='mobile'] .bottom-nav a.bn-fab {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   margin: -0.85rem 0.25rem 0;
   border-radius: 1rem;
   font-weight: 600;
-  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.4);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent);
   position: relative;
 }
 :root[data-layout='mobile'] .bottom-nav a.bn-fab .app-icon {
   width: 1.65rem;
   height: 1.65rem;
   margin: 0;
-  stroke: white;
+  stroke: var(--on-accent);
 }
 :root[data-layout='mobile'] .bottom-nav a.bn-fab:hover {
   background: var(--accent-hover);
   text-decoration: none;
-  color: white;
+  color: var(--on-accent);
 }
 
 @media (max-width: 720px) {
@@ -2550,7 +2469,8 @@ main {
     flex-wrap: wrap;
   }
   .brand {
-    flex: 1;
+    flex: 1 1 0;
+    min-width: 0;
   }
   /* Sync-Panel: auf Mobile schmaler, sonst rutscht es aus dem Viewport. */
   .sync-panel {

@@ -239,7 +239,7 @@ onBeforeUnmount(() => {
 
 .add-btn:hover:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .fehler {

@@ -51,7 +51,7 @@ function toggle(): void {
 .info-hint:hover,
 .info-hint:focus-visible,
 .info-hint.offen {
-  color: var(--accent, #6366f1);
+  color: var(--accent-text, #6366f1);
   background: var(--accent-bg, rgba(99, 102, 241, 0.12));
 }
 .info-hint.badge,
