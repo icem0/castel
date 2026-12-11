@@ -162,6 +162,11 @@ Klar trennen — beides kommt **nicht** zusammen in der DB ab:
 - **Touch-Ziele 48 px** über `--touch-min` (mobile Ansicht und jedes Gerät mit `pointer: coarse`). Neue Bedienelemente nicht kleiner bauen.
 - **axe-Prüfung im E2E** (`e2e/bedienung.spec.ts`): Kernseiten dürfen keine kritischen oder ernsten Funde haben. Neue Formularelemente brauchen ein Label (`<label>` oder `aria-label`); die Standard-Akzentfarbe ist so gewählt, dass weiße Schrift 4,5:1 erreicht.
 
+## Mindestbestand per E-Mail
+
+- SMTP-Zugang nur aus `.env` (`MAIL_*`), nie in der DB oder API-Antwort. Versandart (`aus`/`sofort`/`taeglich`) und Empfänger sind die Admin-Einstellung `mail.mindestbestand` (Karte in *Benachrichtigungen*, Routen in `server/src/admin/mail-routes.ts`, nur Admin, Audit `mail.einstellung`). Leere Empfängerliste = alle aktiven Admins.
+- Versand in `server/src/services/mail.ts`: `sendeSofort`/`sendeSammelmail` werfen nie (ein Mail-Fehler darf keine Buchung scheitern lassen). Die tägliche Sammel-Mail belegt ihren Slot (`mail.digestSlot`) atomar, damit mehrere Instanzen nicht doppelt senden; versandte Ereignisse werden als von der Mail konsumiert markiert.
+
 ## Build-Metadaten in der PWA
 
 `scripts/write-version.mjs` läuft vor jedem Build und schreibt `src/version.ts`

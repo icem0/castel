@@ -27,6 +27,8 @@ import { rollenRoutes } from './auth/rollen-routes.js'
 import { adminRoutes } from './admin/routes.js'
 import { backupRoutes } from './admin/backup-routes.js'
 import { starteBackupCron, stoppeBackupCron } from './admin/backup-cron.js'
+import { starteMailDigest, stoppeMailDigest } from './services/mail.js'
+import { mailRoutes } from './admin/mail-routes.js'
 import { pgDumpMajor, serverVersionMajor } from './admin/backup.js'
 import { updateCheckRoutes } from './admin/update-check.js'
 import { updateRunnerRoutes } from './admin/update-runner.js'
@@ -198,6 +200,11 @@ async function main() {
     await backupRoutes(instance)
   })
 
+  await app.register(async (instance) => {
+    instance.addHook('preHandler', instance.requireAuth)
+    await mailRoutes(instance)
+  })
+
   // DATANORM-Routes mit eigenem Multipart-Limit (64 MB für Katalog-Uploads,
   // getrennt von den 512 kB der Foto-Uploads in fotoRoutes).
   await app.register(async (instance) => {
@@ -243,6 +250,7 @@ async function main() {
   const shutdown = async (signal: string) => {
     app.log.info(`Signal ${signal} empfangen, fahre herunter …`)
     stoppeBackupCron()
+    stoppeMailDigest()
     stoppeDatanormCron()
     await app.close()
     await closeDb()
@@ -287,6 +295,7 @@ async function main() {
       )
     }
     starteBackupCron(app.log)
+    starteMailDigest(app.log)
     starteDatanormCron(app.log)
     await pruefeDatanormAblage(app.log)
   } catch (err) {

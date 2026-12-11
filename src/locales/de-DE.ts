@@ -605,6 +605,26 @@ export default {
     benach: {
       h1: 'Benachrichtigungen',
       be: 'Der Mindestbestand-Alarm dieses Geräts: Signal an/aus, Ton, Lautstärke, Wiederholung und Test. Jede Rolle kann ihre Alarme verfolgen.',
+      mail: {
+        titel: 'E-Mail bei Mindestbestand',
+        nichtEingerichtet:
+          'Der Mailversand ist auf dem Server noch nicht eingerichtet. Dazu in der .env MAIL_ENABLED=true sowie MAIL_SMTP_HOST, MAIL_SMTP_USER, MAIL_SMTP_PASS und MAIL_FROM setzen und den Stack neu starten.',
+        smtp: 'Versand über {host}:{port} als {absender}.',
+        modus: 'Wann',
+        modusAus: 'Keine Mails',
+        modusSofort: 'Sofort bei jeder Unterschreitung',
+        modusTaeglich: 'Täglich eine Zusammenfassung (ab {stunde} Uhr)',
+        empfaenger: 'Empfänger',
+        empfaengerPlatzhalter: 'eine Adresse pro Zeile',
+        empfaengerHinweis: 'Leer = alle aktiven Admins. Aktuell gehen Mails an: {an}',
+        ungueltig: 'Keine gültige Adresse: {liste}',
+        speichern: 'Speichern',
+        test: 'Testmail senden',
+        gespeichert: 'Gespeichert.',
+        testGesendet: 'Testmail verschickt an {an}.',
+        letzterOk: 'Letzter Versand: {zeit}, erfolgreich.',
+        letzterFehler: 'Letzter Versand: {zeit}, fehlgeschlagen: {fehler}',
+      },
     },
     general: {
       h1: 'Allgemein',

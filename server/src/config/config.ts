@@ -166,13 +166,9 @@ const schema = z.object({
   // nicht aufgeraeumt (Audit-Spur bleibt vollstaendig).
   DATANORM_CLEANUP_TAGE: z.coerce.number().int().positive().default(730),
 
-  // Mail / Notification-Gateway (Vorbereitung für tägliche Sammel-Mail).
-  // MAIL_ENABLED=false (Default) → LogNotificationGateway, kein SMTP,
-  // keine zusätzlichen Dependencies. MAIL_ENABLED=true →
-  // SmtpNotificationGateway (aktuell noch Skeleton/Stub). Die echte
-  // SMTP-Implementierung wird nachgerüstet, sobald die Daily-Digest-
-  // Funktionalität drankommt. Bis dahin dokumentieren die Variablen
-  // den Vertrag, damit das Schema steht.
+  // Mail for low-stock alerts. MAIL_ENABLED=false (default) → log gateway
+  // only. MAIL_ENABLED=true with a host → SMTP (services/mail.ts). Mode and
+  // recipients are an admin setting (einstellungen `mail.mindestbestand`).
   MAIL_ENABLED: z
     .string()
     .default('false')
