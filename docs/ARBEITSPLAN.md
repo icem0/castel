@@ -1,4 +1,4 @@
-# castel – Arbeitsplan Verbesserungen (Stand v1.1.69, 2026-12-11)
+# castel – Arbeitsplan Verbesserungen (Stand v1.1.69, 2026-12-11; abgeschlossen mit v1.1.82)
 
 Dieser Plan ordnet die 13 Punkte aus der Analyse vom 2026-12-11 in Phasen.
 Jede Zeile „PR“ ist ein eigener Branch mit eigenem PR gegen `main`
@@ -13,20 +13,20 @@ Input-Handling folgen dem Security-Abschnitt in `AGENTS.md`.
 
 ## Übersicht
 
-| Phase | PR | Punkt | Thema | Aufwand | hängt ab von |
-|---|---|---|---|---|---|
-| 0 | A | 11, 12 | Regel- und Plan-Dateien aktualisieren | S | – |
-| 1 | B | 1 | Sync-Lücke beim inkrementellen Pull | M | – |
-| 1 | C | 4 | Dauerhafter Browser-Speicher + Outbox-Warnung | S | – |
-| 2 | D | 8 | Routen lazy laden | S | – |
-| 2 | E | 10 | Abhängigkeiten aktualisieren + Dependabot | M | – |
-| 3 | F | 3 | Update mit Sicherung und Rollback | M | – |
-| 3 | G | 2 | Backups außer Haus + Restore-Probe | M | F (gemeinsamer Backup-Aufruf) |
-| 4 | H | 5 | Sync-Rückmeldung in der Oberfläche | S–M | B |
-| 4 | I | 7 | Bedienung im Lager (Touch, Scanner, A11y) | M | D |
-| 4 | J | 6 | Mindestbestand per Mail (SMTP) | M | – |
-| 5 | K | 9 | Große Dateien aufteilen | L | B, H |
-| 5 | L | 13 | Security-Nachprüfung D/F + Secret-Scan | S–M | A |
+| Phase | PR | Punkt | Thema | Aufwand | hängt ab von | erledigt |
+|---|---|---|---|---|---|---|
+| 0 | A | 11, 12 | Regel- und Plan-Dateien aktualisieren | S | – | #10 |
+| 1 | B | 1 | Sync-Lücke beim inkrementellen Pull | M | – | #11 |
+| 1 | C | 4 | Dauerhafter Browser-Speicher + Outbox-Warnung | S | – | #12 |
+| 2 | D | 8 | Routen lazy laden | S | – | #13 |
+| 2 | E | 10 | Abhängigkeiten aktualisieren + Dependabot | M | – | #14 |
+| 3 | F | 3 | Update mit Sicherung und Rollback | M | – | #15 |
+| 3 | G | 2 | Backups außer Haus + Restore-Probe | M | F (gemeinsamer Backup-Aufruf) | #28 |
+| 4 | H | 5 | Sync-Rückmeldung in der Oberfläche | S–M | B | #29 |
+| 4 | I | 7 | Bedienung im Lager (Touch, Scanner, A11y) | M | D | #30 |
+| 4 | J | 6 | Mindestbestand per Mail (SMTP) | M | – | #31 |
+| 5 | K | 9 | Große Dateien aufteilen | L | B, H | #32 |
+| 5 | L | 13 | Security-Nachprüfung D/F + Secret-Scan | S–M | A | diese PR |
 
 Reihenfolge-Begründung: Phase 0 zuerst, weil `AGENTS.md` maßgeblich ist und
 derzeit der Arbeitsweise (Branch + PR) widerspricht. Phase 1 schützt Daten,

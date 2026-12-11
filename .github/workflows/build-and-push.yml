@@ -54,6 +54,30 @@ jobs:
           echo "serverVersion=$SERVER_VERSION" >> $GITHUB_OUTPUT
           echo "::notice title=Build version::PWA v$ROOT_VERSION / API v$SERVER_VERSION"
 
+  # ---------- Secret-Scan ----------
+  # gitleaks over the whole git history (takes about a second). Pinned
+  # release, checked against its SHA-256 before it runs. Known placeholders
+  # (example tokens in docs, CI dummy secret) are allowed in .gitleaks.toml.
+  # The publish jobs wait for it, so no image is built from a commit that
+  # leaks a secret.
+  secret-scan:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.28.0
+      GITLEAKS_SHA256: a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -fsSL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+      - name: Scan history
+        run: /tmp/gitleaks git . --config .gitleaks.toml --redact --no-banner --exit-code 1
+
   # ---------- API ----------
   # api-check prueft den Code (Install, Lint, Typecheck, Migration, Tests
   # inkl. DB-Integrationstests gegen einen Postgres-16-Service). Kein
@@ -147,7 +171,7 @@ jobs:
         run: npm run test:run
 
   api-publish:
-    needs: [version, api-check, pwa-check]
+    needs: [version, api-check, pwa-check, secret-scan]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -339,7 +363,7 @@ jobs:
         run: npm run build
 
   pwa-publish:
-    needs: [version, api-check, pwa-check]
+    needs: [version, api-check, pwa-check, secret-scan]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:

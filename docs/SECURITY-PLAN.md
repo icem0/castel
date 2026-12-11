@@ -11,8 +11,9 @@ PR-Titeln oder Work-Package-Titeln erscheinen.
 1. **Vorbereitung:** Vollständige Lektüre der relevanten Dateien (kein bloßes
    Greppen). Für Bereich B wird jede Route einzeln erfasst.
 2. **Werkzeuge:** `npm audit --omit=dev` in jedem `package.json`-Ordner (Root +
-   `server/`). Ein dedizierter Scanner (z. B. gitleaks) ist nicht installiert;
-   dessen Fehlen wird als Hinweis (H-13) vermerkt.
+   `server/`). Secret-Scanner: `gitleaks` läuft seit v1.1.82 in der CI (Job
+   `secret-scan`, ganze Git-Historie, Platzhalter in `.gitleaks.toml`); damit
+   ist Hinweis H-13 erledigt.
 3. **Finding-Kriterien:** Ein Finding benötigt eine Fundstelle (Datei:Zeile)
    und einen konkreten Angriffspfad (wer kann was Schädliches tun). Ohne
    Beleg wird der Punkt als "Hinweis" (H-xx) markiert, nicht als Finding.
@@ -51,17 +52,17 @@ Die Details (Fundstelle, Angriffspfad, Empfehlung) stehen ausschließlich in
 | Bereich | zuletzt geprüft (Commit-SHA) | Datum | offen | behoben | angenommen | Fehlbefund |
 |---------|------------------------------|-------|-------|---------|------------|------------|
 | A Authentifizierung / Sessions / Tokens | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
-| B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 → v1.1.69 | 2026-12-11 | 0 | 16 | 4 | 2 |
+| B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 → v1.1.69 → v1.1.82 | 2026-12-11 | 0 | 16 | 4 | 2 |
 | C Input-Validierung / Injection | 42b01858 → 326cd4d → v1.1.69 | 2026-12-11 | 0 | 2 | 0 | 0 |
-| D Frontend (XSS, CSP, lokale Speicherung) | 42b01858 → 326cd4d | 2026-11-06 | 0 | 2 | 3 | 0 |
+| D Frontend (XSS, CSP, lokale Speicherung) | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 2 | 3 | 0 |
 | E HTTP-Hardening | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
-| F Secrets / Config | 42b01858 → 326cd4d | 2026-11-06 | 0 | 0 | 0 | 0 |
-| G Dateien (Upload / Download / Pfade) | 42b01858 → 326cd4d → 9052d14 → v1.1.69 | 2026-12-11 | 0 | 1 | 1 | 0 |
-| H Abhängigkeiten | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 1 | 0 | 0 |
-| I Docker / Compose | 42b01858 → 326cd4d | 2026-11-06 | 0 | 0 | 1 | 0 |
-| J CI / CD | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 3 | 0 | 0 |
-| K Logging / personenbezogene Daten | 42b01858 → 326cd4d | 2026-11-06 | 0 | 0 | 1 | 0 |
-| **Gesamt** | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | **0** | **35** | **10** | **2** |
+| F Secrets / Config | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 0 | 0 | 0 |
+| G Dateien (Upload / Download / Pfade) | 42b01858 → 326cd4d → 9052d14 → v1.1.69 → v1.1.82 | 2026-12-11 | 0 | 1 | 1 | 0 |
+| H Abhängigkeiten | 42b01858 → 326cd4d → 9052d14 → v1.1.82 | 2026-12-11 | 0 | 1 | 1 | 0 |
+| I Docker / Compose | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 0 | 1 | 0 |
+| J CI / CD | 42b01858 → 326cd4d → 9052d14 → v1.1.82 | 2026-12-11 | 0 | 3 | 0 | 0 |
+| K Logging / personenbezogene Daten | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 0 | 1 | 0 |
+| **Gesamt** | 42b01858 → 326cd4d → 9052d14 → v1.1.82 | 2026-12-11 | **0** | **35** | **11** | **2** |
 
 Route-recheck 2026-11-26 (`8d77c82`): The settings menu was redesigned — new
 routes `/einstungen/account` and `/einstungen/benachrichtigengs` (open to every
@@ -119,6 +120,37 @@ must be PNG with exact edge length, `audit_log` entry) and the public
 The version marker `branding.bilder` is written by the server only and is not
 in the push whitelist. Integration tests cover 403, 404, 415 (SVG), icon size
 and delete. Areas B, C and G re-checked. No new findings.
+
+Recheck 2026-12-11 (v1.1.82, work plan PRs F, G, J and L): areas B, D, F, G,
+H, I, J and K re-checked against the changes since v1.1.69; A unchanged since
+the v1.1.68 fixes.
+* B: new admin-only routes `POST /api/admin/update/rollback`,
+  `GET /api/admin/backup/zustand`, `GET /api/admin/mail`,
+  `PUT /api/admin/mail/einstellung` (zod, max. 20 addresses, `audit_log`) and
+  `POST /api/admin/mail/test` (30 s cooldown). `POST /api/admin/update/start`
+  now takes a backup before it writes the request; start and rollback share
+  the guards (updater online, one run at a time, cooldown, audit first). The
+  updater reads only a sanitised id, the action and a backup name matching
+  `castel-backup-[A-Za-z0-9._-]{1,80}.zip` from `request.json`.
+* D: the only `v-html` renders the static icon map (`AppIcon`), the planning
+  view still sanitises with DOMPurify. New UI (scanner, sync panel, mail card)
+  uses text interpolation only. Token storage unchanged (accepted).
+* F/K: S3 and SMTP credentials come only from `.env`; the status routes return
+  host, bucket and prefix but never keys or passwords. The server-internal
+  keys `backup.extern.letzter`, `backup.letzterDownload`, `mail.*` are excluded
+  from snapshot and push like the other internal markers. Mails are plain
+  text, the subject is stripped of CR/LF. gitleaks over the full history finds
+  only documented placeholders.
+* G: the offsite copy signs requests itself (SigV4, endpoint from `.env`
+  only, no user input reaches the URL). The restore probe uses temp dirs.
+* H: `npm audit --omit=dev` root: 0. Server: moderate advisories in `glob` /
+  `minimatch`, pulled in by `archiver` and `@fastify/swagger-ui`; only
+  server-defined patterns reach them, so accepted until the next `archiver`
+  major. Dependabot no longer proposes npm majors (manual migration).
+* I/J: the updater keeps the previous images for a rollback; no new socket,
+  port or network. CI got the `secret-scan` job (pinned, checksum verified)
+  and the publish jobs wait for it.
+No new open findings.
 
 ## Regeln für Wiederholungsläufe
 
