@@ -28,7 +28,7 @@
     "@fastify/swagger": "^9.9.2",
     "@fastify/swagger-ui": "^6.1.2",
     "@modelcontextprotocol/sdk": "^1.32.1",
-    "archiver": "^7.0.1",
+    "archiver": "^8.0.0",
     "argon2": "^0.41.1",
     "dotenv": "^16.4.5",
     "drizzle-orm": "^0.45.4",
