@@ -6,7 +6,12 @@
 
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { checkLatestVersion, resetUpdateCache, updateCheckRoutes, type CheckDeps } from '../update-check.js'
+import {
+  checkLatestVersion,
+  resetUpdateCache,
+  updateCheckRoutes,
+  type CheckDeps,
+} from '../update-check.js'
 
 type FetchCall = { url: string; headers: Record<string, string> }
 
@@ -30,9 +35,16 @@ function fetchStub(opts: {
     calls.push({ url, headers: (init?.headers ?? {}) as Record<string, string> })
     if (opts.failWith) throw new Error(opts.failWith)
     if (url.includes('/actions/runs')) {
-      if (opts.runsFail) return { ok: false, status: 500, json: async () => ({}) } as unknown as Response
-      const runs = opts.runs ?? [{ name: 'build-and-push', status: 'completed', conclusion: 'success' }]
-      return { ok: true, status: 200, json: async () => ({ workflow_runs: runs }) } as unknown as Response
+      if (opts.runsFail)
+        return { ok: false, status: 500, json: async () => ({}) } as unknown as Response
+      const runs = opts.runs ?? [
+        { name: 'build-and-push', status: 'completed', conclusion: 'success' },
+      ]
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ workflow_runs: runs }),
+      } as unknown as Response
     }
     if (url.includes('/pulls?')) {
       return { ok: true, status: 200, json: async () => opts.prs ?? [] } as unknown as Response
@@ -94,9 +106,18 @@ describe('GET /api/update/check', () => {
         { sha: 'c2', message: 'fix: zwei', date: '2026-01-03T00:00:00Z' },
       ],
     })
-    app = await buildApp({ fetchImpl: impl, repo: 'icem0/castel', branch: 'main', current: 'alt456' })
+    app = await buildApp({
+      fetchImpl: impl,
+      repo: 'icem0/castel',
+      branch: 'main',
+      current: 'alt456',
+    })
 
-    const res = await app.inject({ method: 'GET', url: '/api/update/check', headers: { 'x-test-role': 'admin' } })
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/update/check',
+      headers: { 'x-test-role': 'admin' },
+    })
 
     expect(res.statusCode).toBe(200)
     const body = res.json()
@@ -127,7 +148,11 @@ describe('GET /api/update/check', () => {
     const { impl, calls } = fetchStub({ latestSha: 'gleich789' })
     app = await buildApp({ fetchImpl: impl, repo: 'icem0/castel', current: 'gleich789' })
 
-    const res = await app.inject({ method: 'GET', url: '/api/update/check', headers: { 'x-test-role': 'admin' } })
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/update/check',
+      headers: { 'x-test-role': 'admin' },
+    })
 
     expect(res.statusCode).toBe(200)
     expect(res.json()).toMatchObject({ updateAvailable: false, latest: 'gleich789', commits: [] })
@@ -138,11 +163,24 @@ describe('GET /api/update/check', () => {
     const { impl } = fetchStub({
       latestSha: 'gleich',
       prs: [
-        { number: 4, title: 'feat(ui): Facelifting', html_url: 'https://github.com/icem0/castel/pull/4' },
-        { number: 5, title: 'wip', html_url: 'https://github.com/icem0/castel/pull/5', draft: true },
+        {
+          number: 4,
+          title: 'feat(ui): Facelifting',
+          html_url: 'https://github.com/icem0/castel/pull/4',
+        },
+        {
+          number: 5,
+          title: 'wip',
+          html_url: 'https://github.com/icem0/castel/pull/5',
+          draft: true,
+        },
       ],
     })
-    const res = await checkLatestVersion({ fetchImpl: impl, repo: 'icem0/castel', current: 'gleich' })
+    const res = await checkLatestVersion({
+      fetchImpl: impl,
+      repo: 'icem0/castel',
+      current: 'gleich',
+    })
     expect(res.updateAvailable).toBe(false)
     expect(res.pendingPrs).toEqual([
       { number: 4, title: 'feat(ui): Facelifting', url: 'https://github.com/icem0/castel/pull/4' },
@@ -169,7 +207,11 @@ describe('GET /api/update/check', () => {
     const { impl } = fetchStub({ latestSha: 'kopf1' })
     app = await buildApp({ fetchImpl: impl, repo: 'icem0/castel', current: null })
 
-    const res = await app.inject({ method: 'GET', url: '/api/update/check', headers: { 'x-test-role': 'admin' } })
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/update/check',
+      headers: { 'x-test-role': 'admin' },
+    })
 
     expect(res.statusCode).toBe(200)
     expect(res.json()).toMatchObject({
@@ -184,7 +226,11 @@ describe('GET /api/update/check', () => {
     const { impl } = fetchStub({ latestSha: 'x', status: 403 })
     app = await buildApp({ fetchImpl: impl, repo: 'icem0/castel', current: 'alt456' })
 
-    const res = await app.inject({ method: 'GET', url: '/api/update/check', headers: { 'x-test-role': 'admin' } })
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/update/check',
+      headers: { 'x-test-role': 'admin' },
+    })
 
     expect(res.statusCode).toBe(200)
     expect(res.json()).toMatchObject({
@@ -197,9 +243,18 @@ describe('GET /api/update/check', () => {
 
   it('sends the GitHub token only as Authorization header', async () => {
     const { impl, calls } = fetchStub({ latestSha: 'gleich' })
-    app = await buildApp({ fetchImpl: impl, repo: 'icem0/castel', current: 'gleich', token: 'ghp_test' })
+    app = await buildApp({
+      fetchImpl: impl,
+      repo: 'icem0/castel',
+      current: 'gleich',
+      token: 'ghp_test',
+    })
 
-    const res = await app.inject({ method: 'GET', url: '/api/update/check', headers: { 'x-test-role': 'admin' } })
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/update/check',
+      headers: { 'x-test-role': 'admin' },
+    })
 
     expect(res.statusCode).toBe(200)
     expect(calls[0]?.headers.Authorization).toBe('Bearer ghp_test')
@@ -211,7 +266,11 @@ describe('GET /api/update/check', () => {
     app = await buildApp({ fetchImpl: impl, repo: 'icem0/castel', current: 'alt' })
 
     const anon = await app.inject({ method: 'GET', url: '/api/update/check' })
-    const user = await app.inject({ method: 'GET', url: '/api/update/check', headers: { 'x-test-role': 'lager' } })
+    const user = await app.inject({
+      method: 'GET',
+      url: '/api/update/check',
+      headers: { 'x-test-role': 'lager' },
+    })
 
     expect(anon.statusCode).toBe(401)
     expect(user.statusCode).toBe(403)
@@ -223,7 +282,11 @@ describe('GET /api/update/check', () => {
     app = await buildApp({ fetchImpl: impl, repo: 'icem0/castel', current: 'alt' })
     const headers = { 'x-test-role': 'admin' }
 
-    for (const url of ['/api/update/start', '/api/admin/update/request', '/api/admin/update/webhook']) {
+    for (const url of [
+      '/api/update/start',
+      '/api/admin/update/request',
+      '/api/admin/update/webhook',
+    ]) {
       const res = await app.inject({ method: 'POST', url, headers })
       expect(res.statusCode, url).toBe(404)
     }

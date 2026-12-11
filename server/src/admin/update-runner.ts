@@ -7,12 +7,20 @@
 //
 // Endpoints (admin JWT only):
 //   GET  /api/admin/update/status  -> updater online?, phase/step/log of the last run
-//   POST /api/admin/update/start   -> writes request.json (cooldown, one run at a time,
-//                                     audit_log entry)
+//   POST /api/admin/update/start   -> database backup first, then request.json
+//                                     (cooldown, one run at a time, audit_log entry)
+//   POST /api/admin/update/rollback -> request.json with aktion "rollback": the
+//                                     updater starts the images it kept from
+//                                     before the last update
 //
 // The request carries no command, image or tag: the updater runs a fixed
-// sequence (pull + up -d for api/pwa). The only value read from the file is a
-// sanitised run id.
+// sequence (keep current images, pull + up -d for api/pwa, automatic rollback
+// if the api does not get healthy). The values read from the file are a
+// sanitised run id, the action (update/rollback) and the backup file name.
+//
+// The backup runs in the API (it has pg_dump and the volumes) before the
+// request file exists, so a failed update can always go back to the data of
+// just before. While it runs, the status reports step "backup".
 
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { randomUUID } from 'node:crypto'
@@ -21,6 +29,15 @@ import { join } from 'node:path'
 import { config } from '../config/config.js'
 import { getDb } from '../db/client.js'
 import { auditLog } from '../db/schema.js'
+import { createWriteStream } from 'node:fs'
+import { unlink } from 'node:fs/promises'
+import {
+  backupDateiPfad,
+  baueBackupZip,
+  ensureBackupDir,
+  leseBuchungenCount,
+  pgDumpStream,
+} from './backup.js'
 
 /** Heartbeat older than this = updater offline. */
 const HEARTBEAT_MAX_AGE_SEC = 30
@@ -31,8 +48,11 @@ const REQUEST_STALE_MS = 2 * 60_000
 
 export type RunPhase = 'requested' | 'running' | 'done' | 'failed'
 
+export type UpdateAktion = 'update' | 'rollback'
+
 export type RunState = {
   id: string | null
+  aktion: UpdateAktion
   phase: RunPhase
   ok: boolean | null
   step: string | null
@@ -41,6 +61,12 @@ export type RunState = {
   finishedAt: string | null
   versionBefore: string | null
   versionAfter: string | null
+  /** Backup taken before this update (file in BACKUP_DIR), if any. */
+  backup: string | null
+  /** The updater went back to the previous images. */
+  rolledBack: boolean
+  /** Images of the previous version are kept: a rollback is possible. */
+  previousAvailable: boolean
   log: string | null
 }
 
@@ -56,14 +82,73 @@ export type UpdaterStatus = {
 export type RunnerDeps = {
   dir?: string
   now?: () => number
-  audit?: (entry: { benutzerId: string | null; runId: string }) => Promise<void>
+  audit?: (entry: {
+    benutzerId: string | null
+    runId: string
+    aktion?: UpdateAktion
+  }) => Promise<void>
+  /** Writes the pre-update backup and returns its file name. */
+  sicherung?: () => Promise<string>
 }
 
 let lastStartAt = 0
+/** Pre-update backup in progress or failed (before request.json exists). */
+let vorbereitung: RunState | null = null
+let vorbereitungLaeuft: Promise<void> | null = null
 
-/** Resets the in-process cooldown (tests). */
+/** Resets the in-process cooldown and backup state (tests). */
 export function resetUpdateRunner(): void {
   lastStartAt = 0
+  vorbereitung = null
+  vorbereitungLaeuft = null
+}
+
+/** Resolves when a running pre-update backup has finished (tests). */
+export async function warteAufVorbereitung(): Promise<void> {
+  await vorbereitungLaeuft
+}
+
+function leererZustand(id: string | null, phase: RunPhase): RunState {
+  return {
+    id,
+    aktion: 'update',
+    phase,
+    ok: null,
+    step: null,
+    message: null,
+    startedAt: null,
+    finishedAt: null,
+    versionBefore: null,
+    versionAfter: null,
+    backup: null,
+    rolledBack: false,
+    previousAvailable: false,
+    log: null,
+  }
+}
+
+/**
+ * Database backup right before an update: same ZIP as the nightly backup
+ * (dump + photos + catalogues), without waiting for the clients' sync.
+ */
+async function defaultSicherung(): Promise<string> {
+  await ensureBackupDir()
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const filename = `castel-backup-${stamp}.zip`
+  const pfad = backupDateiPfad(filename)
+  try {
+    await baueBackupZip({
+      out: createWriteStream(pfad),
+      pgDump: pgDumpStream(config.DATABASE_URL),
+      forceAt: new Date().toISOString(),
+      dbCounts: { buchungen: await leseBuchungenCount() },
+      tool: 'api/admin/update',
+    })
+  } catch (e) {
+    await unlink(pfad).catch(() => {})
+    throw e
+  }
+  return filename
 }
 
 async function readText(path: string): Promise<string | null> {
@@ -93,6 +178,7 @@ export function parseRunState(raw: string | null): RunState | null {
   const phase = phases.includes(data.phase as RunPhase) ? (data.phase as RunPhase) : 'failed'
   return {
     id: str(data.id),
+    aktion: data.aktion === 'rollback' ? 'rollback' : 'update',
     phase,
     ok: typeof data.ok === 'boolean' ? data.ok : null,
     step: str(data.step),
@@ -101,6 +187,9 @@ export function parseRunState(raw: string | null): RunState | null {
     finishedAt: str(data.finishedAt),
     versionBefore: str(data.versionBefore),
     versionAfter: str(data.versionAfter),
+    backup: str(data.backup),
+    rolledBack: data.rolledBack === true,
+    previousAvailable: data.previousAvailable === true,
     log: str(data.log),
   }
 }
@@ -134,18 +223,15 @@ export async function readUpdaterStatus(deps: RunnerDeps = {}): Promise<UpdaterS
     // updater down is ignored, so the admin is never locked out.
     if (online || !stale) {
       state = {
-        id,
-        phase: 'requested',
-        ok: null,
-        step: null,
-        message: null,
-        startedAt: null,
-        finishedAt: null,
-        versionBefore: null,
-        versionAfter: null,
-        log: null,
+        ...leererZustand(id, 'requested'),
+        // Keep what the last run knew about the kept images.
+        previousAvailable: state?.previousAvailable ?? false,
       }
     }
+  } else if (vorbereitung && vorbereitung.id !== state?.id) {
+    // Backup before the update is running (or failed); request.json does
+    // not exist yet.
+    state = { ...vorbereitung, previousAvailable: state?.previousAvailable ?? false }
   }
 
   return {
@@ -155,12 +241,16 @@ export async function readUpdaterStatus(deps: RunnerDeps = {}): Promise<UpdaterS
   }
 }
 
-async function defaultAudit(entry: { benutzerId: string | null; runId: string }): Promise<void> {
+async function defaultAudit(entry: {
+  benutzerId: string | null
+  runId: string
+  aktion?: UpdateAktion
+}): Promise<void> {
   await getDb()
     .insert(auditLog)
     .values({
       id: randomUUID(),
-      aktion: 'update.start',
+      aktion: entry.aktion === 'rollback' ? 'update.rollback' : 'update.start',
       entitaet: 'einstellung',
       entitaetId: 'server.update',
       benutzerId: entry.benutzerId,
@@ -184,36 +274,114 @@ export async function updateRunnerRoutes(
     return reply.send(await readUpdaterStatus(deps))
   })
 
-  app.post('/api/admin/update/start', { preHandler: app.requireAdmin }, async (req, reply) => {
+  async function schreibeAnforderung(body: Record<string, string>): Promise<void> {
+    const tmp = join(dir(), `request.json.${body.id}.tmp`)
+    await writeFile(tmp, JSON.stringify(body), { mode: 0o644 })
+    await rename(tmp, join(dir(), 'request.json'))
+  }
+
+  /** Shared guards of start and rollback; returns an error reply or null. */
+  async function pruefeStart(): Promise<
+    { code: number; body: { code: string; message: string } } | { status: UpdaterStatus }
+  > {
     const status = await readUpdaterStatus(deps)
     if (!status.online) {
-      return reply.code(409).send({
-        code: 'UPDATER_OFFLINE',
-        message:
-          'Der Update-Dienst läuft nicht. Einmalig auf dem Server einrichten, siehe Anleitung.',
-      })
+      return {
+        code: 409,
+        body: {
+          code: 'UPDATER_OFFLINE',
+          message:
+            'Der Update-Dienst läuft nicht. Einmalig auf dem Server einrichten, siehe Anleitung.',
+        },
+      }
     }
     if (status.state?.phase === 'requested' || status.state?.phase === 'running') {
-      return reply.code(409).send({ code: 'UPDATE_LAEUFT', message: 'Ein Update läuft bereits.' })
+      return { code: 409, body: { code: 'UPDATE_LAEUFT', message: 'Ein Update läuft bereits.' } }
     }
     const t = now()
     if (t - lastStartAt < START_COOLDOWN_MS) {
       const rest = Math.ceil((START_COOLDOWN_MS - (t - lastStartAt)) / 1000)
-      return reply
-        .code(429)
-        .send({ code: 'UPDATE_COOLDOWN', message: `Bitte ${rest} s warten.` })
+      return { code: 429, body: { code: 'UPDATE_COOLDOWN', message: `Bitte ${rest} s warten.` } }
     }
+    return { status }
+  }
 
+  app.post<{ Body: { ohneSicherung?: unknown } | undefined }>(
+    '/api/admin/update/start',
+    { preHandler: app.requireAdmin },
+    async (req, reply) => {
+      const geprueft = await pruefeStart()
+      if ('code' in geprueft) return reply.code(geprueft.code).send(geprueft.body)
+
+      const t = now()
+      const runId = randomUUID()
+      // Audit first: an update without a trace must not happen.
+      await (deps.audit ?? defaultAudit)({ benutzerId: benutzerIdOf(req), runId })
+      lastStartAt = t
+      const requestedAt = new Date(t).toISOString()
+      const ohneSicherung = req.body?.ohneSicherung === true
+
+      if (ohneSicherung) {
+        vorbereitung = null
+        await schreibeAnforderung({ id: runId, requestedAt })
+        return reply.code(202).send({ requested: true, id: runId })
+      }
+
+      // Backup first, in the background (it can take minutes; the proxy
+      // would cut a waiting request). The status shows step "backup".
+      vorbereitung = {
+        ...leererZustand(runId, 'running'),
+        step: 'backup',
+        message: 'Datenbank wird vor dem Update gesichert',
+        startedAt: requestedAt,
+      }
+      vorbereitungLaeuft = (async () => {
+        try {
+          const backup = await (deps.sicherung ?? defaultSicherung)()
+          await schreibeAnforderung({ id: runId, requestedAt, backup })
+          vorbereitung = null
+        } catch (e) {
+          const grund = e instanceof Error ? e.message : String(e)
+          req.log?.error?.({ err: e }, '[update] Sicherung vor dem Update fehlgeschlagen')
+          vorbereitung = {
+            ...leererZustand(runId, 'failed'),
+            ok: false,
+            step: 'backup',
+            message: `Die Sicherung vor dem Update ist fehlgeschlagen: ${grund}. Es wurde nichts geändert.`,
+            startedAt: requestedAt,
+            finishedAt: new Date(now()).toISOString(),
+          }
+          // A failed backup must not block a retry for two minutes.
+          lastStartAt = 0
+        }
+      })()
+      return reply.code(202).send({ requested: true, id: runId })
+    },
+  )
+
+  app.post('/api/admin/update/rollback', { preHandler: app.requireAdmin }, async (req, reply) => {
+    const geprueft = await pruefeStart()
+    if ('code' in geprueft) return reply.code(geprueft.code).send(geprueft.body)
+    if (!geprueft.status.state?.previousAvailable) {
+      return reply.code(409).send({
+        code: 'KEINE_VORHERIGE_VERSION',
+        message: 'Es ist keine vorherige Version aufbewahrt.',
+      })
+    }
+    const t = now()
     const runId = randomUUID()
-    // Audit first: an update without a trace must not happen.
-    await (deps.audit ?? defaultAudit)({ benutzerId: benutzerIdOf(req), runId })
-
-    const body = JSON.stringify({ id: runId, requestedAt: new Date(t).toISOString() })
-    const tmp = join(dir(), `request.json.${runId}.tmp`)
-    await writeFile(tmp, body, { mode: 0o644 })
-    await rename(tmp, join(dir(), 'request.json'))
+    await (deps.audit ?? defaultAudit)({
+      benutzerId: benutzerIdOf(req),
+      runId,
+      aktion: 'rollback',
+    })
     lastStartAt = t
-
+    vorbereitung = null
+    await schreibeAnforderung({
+      id: runId,
+      requestedAt: new Date(t).toISOString(),
+      aktion: 'rollback',
+    })
     return reply.code(202).send({ requested: true, id: runId })
   })
 }
