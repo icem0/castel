@@ -9,15 +9,25 @@
 // may create databases, and pg_dump/pg_restore on PATH (as in CI).
 
 import { createWriteStream } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import postgres from 'postgres'
 import { afterAll, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { getDb } from '../../db/client.js'
-import { einstellungen } from '../../db/schema.js'
-import { baueBackupZip, pgDumpStream, restoreAusZip } from '../backup.js'
+
+// The restore replaces the contents of FOTOS_DIR/DATANORM_DIR. Point them at
+// temp dirs BEFORE config is imported (the defaults under /var/lib/castel are
+// not writable on CI runners and must never be touched by a test).
+const cfgRoot = await mkdtemp(join(tmpdir(), 'castel-probe-cfg-'))
+process.env['FOTOS_DIR'] = join(cfgRoot, 'fotos')
+process.env['DATANORM_DIR'] = join(cfgRoot, 'datanorm')
+await mkdir(process.env['FOTOS_DIR'], { recursive: true })
+await mkdir(process.env['DATANORM_DIR'], { recursive: true })
+
+const { getDb } = await import('../../db/client.js')
+const { einstellungen } = await import('../../db/schema.js')
+const { baueBackupZip, pgDumpStream, restoreAusZip } = await import('../backup.js')
 
 const HAT_DB = process.env['CASTEL_TEST_DB'] === '1' && Boolean(process.env['DATABASE_URL'])
 
@@ -59,6 +69,7 @@ describe.skipIf(!HAT_DB)('Restore-Probe (Integration, echte Postgres)', () => {
     await admin.unsafe(`DROP DATABASE IF EXISTS ${PROBE_DB} WITH (FORCE)`)
     await admin.end()
     if (tmp) await rm(tmp, { recursive: true, force: true })
+    await rm(cfgRoot, { recursive: true, force: true })
   })
 
   it('ein Backup laesst sich in eine frische Datenbank einspielen', async () => {
