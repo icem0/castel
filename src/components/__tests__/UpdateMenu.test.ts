@@ -10,13 +10,33 @@
 //   * der Fehler wird IMMER angezeigt (auch ohne Ergebnis)
 //   * ein Klick loest 'pruefen' aus und propagiert NICHT zum Dokument
 //     (sonst schliesst das Panel)
+//   * ohne Update-Dienst gibt es keinen Start-Button, nur den Befehl
+//   * mit Update-Dienst: Start nur nach Bestaetigung, Fortschritt sichtbar
 
-import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import UpdateMenu from '../UpdateMenu.vue'
 import de from '../../locales/de-DE'
-import type { UpdateCheck } from '../../services/admin/update-webhook'
+import type { UpdateCheck, UpdaterStatus } from '../../services/admin/update-check'
+
+const api = vi.hoisted(() => ({
+  status: { online: false, lastSeen: null, state: null } as UpdaterStatus,
+  fetchUpdaterStatus: vi.fn(),
+  startUpdate: vi.fn(),
+}))
+
+vi.mock('../../services/admin/update-check', async (orig) => ({
+  ...(await orig<typeof import('../../services/admin/update-check')>()),
+  fetchUpdaterStatus: api.fetchUpdaterStatus,
+  startUpdate: api.startUpdate,
+}))
+
+beforeEach(() => {
+  api.status = { online: false, lastSeen: null, state: null }
+  api.fetchUpdaterStatus.mockReset().mockImplementation(async () => api.status)
+  api.startUpdate.mockReset()
+})
 
 const i18n = createI18n({
   legacy: false,
@@ -33,16 +53,6 @@ function check(overrides: Partial<UpdateCheck> = {}): UpdateCheck {
     commitsBehind: 2,
     commits: [],
     checkedAt: '2026-01-01T00:00:00.000Z',
-    webhook: {
-      configured: true,
-      target: 'http://host.docker.internal:3000',
-      reachable: true,
-      reason: null,
-      selfCall: false,
-      publicTarget: null,
-      publicReachable: false,
-      publicReason: null,
-    },
     ...overrides,
   }
 }
@@ -51,9 +61,6 @@ type Props = {
   check?: UpdateCheck | null
   checkLaeuft?: boolean
   checkFehler?: string | null
-  phase?: 'idle' | 'bestaetigen' | 'laufend' | 'fertig' | 'fehler'
-  fehler?: string | null
-  erfolg?: string | null
 }
 
 function mountMit(props: Props = {}) {
@@ -62,9 +69,6 @@ function mountMit(props: Props = {}) {
       check: null,
       checkLaeuft: false,
       checkFehler: null,
-      phase: 'idle',
-      fehler: null,
-      erfolg: null,
       ...props,
     },
     global: { plugins: [i18n] },
@@ -101,114 +105,122 @@ describe('UpdateMenu', () => {
     expect(stopPropagation).toHaveBeenCalled()
   })
 
-  it('zeigt Versionen und Update-Button bei verfuegbarem Update', () => {
+  it('zeigt Versionen und den Hinweis auf das Server-Update bei verfuegbarem Update', () => {
     const wrapper = mountMit({ check: check() })
     expect(wrapper.get('[data-test="update-versionen"]').text()).toContain('abc1234')
     expect(wrapper.get('[data-test="update-versionen"]').text()).toContain('def5678')
-    wrapper.get('[data-test="update-start"]')
-  })
-
-  it('zeigt KEINEN Update-Button, wenn kein Update verfuegbar ist', () => {
-    const wrapper = mountMit({ check: check({ updateAvailable: false }) })
-    expect(wrapper.find('[data-test="update-start"]').exists()).toBe(false)
-  })
-
-  it('zeigt die Bestaetigung erst nach "start" und loest sie aus', async () => {
-    const wrapper = mountMit({ check: check(), phase: 'bestaetigen' })
-    wrapper.get('[data-test="update-dialog"]')
-    await wrapper.get('[data-test="update-bestaetigen"]').trigger('click')
-    expect(wrapper.emitted('bestaetigen')).toHaveLength(1)
-  })
-
-  it('zeigt im Fehlerfall die Fehlermeldung des Starts', () => {
-    const wrapper = mountMit({ check: check(), phase: 'fehler', fehler: 'Kein Update verfügbar.' })
-    expect(wrapper.get('[data-test="update-dialog"]').text()).toContain('Kein Update verfügbar.')
-    wrapper.get('[data-test="update-dialog"]')
-  })
-
-  it('zeigt die Erfolgsmeldung des Servers', () => {
-    const wrapper = mountMit({
-      check: check(),
-      phase: 'fertig',
-      erfolg: 'Update beim Update-Dienst ausgelöst.',
-    })
-    expect(wrapper.get('[data-test="update-dialog"]').text()).toContain(
-      'Update beim Update-Dienst ausgelöst.',
+    wrapper.get('[data-test="update-verfuegbar"]')
+    expect(wrapper.get('[data-test="update-befehl"]').text()).toContain(
+      'docker compose pull && docker compose up -d',
     )
   })
 
-  it('warnt, wenn der Update-Dienst nicht konfiguriert ist', () => {
-    const wrapper = mountMit({
-      check: check({
-        webhook: {
-          configured: false,
-          target: null,
-          reachable: false,
-          reason: 'NOT_CONFIGURED',
-          selfCall: false,
-          publicTarget: null,
-          publicReachable: false,
-          publicReason: null,
+  it('startet das Update mit Update-Dienst erst nach Bestaetigung', async () => {
+    api.status = { online: true, lastSeen: '2026-12-11T10:00:00Z', state: null }
+    api.startUpdate.mockImplementation(async () => {
+      api.status = {
+        online: true,
+        lastSeen: null,
+        state: {
+          id: 'r1',
+          phase: 'running',
+          ok: null,
+          step: 'pull',
+          message: null,
+          startedAt: null,
+          finishedAt: null,
+          versionBefore: null,
+          versionAfter: null,
+          log: null,
         },
-      }),
+      }
+      return { requested: true, id: 'r1' }
     })
-    wrapper.get('[data-test="update-webhook-nicht-konfiguriert"]')
+    const wrapper = mountMit({ check: check() })
+    await flushPromises()
+    expect(wrapper.find('[data-test="update-befehl"]').exists()).toBe(false)
+
+    await wrapper.get('[data-test="update-start"]').trigger('click')
+    expect(api.startUpdate).not.toHaveBeenCalled()
+    wrapper.get('[data-test="update-dialog"]')
+
+    await wrapper.get('[data-test="update-bestaetigen"]').trigger('click')
+    await flushPromises()
+    expect(api.startUpdate).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-test="update-laeuft"]').text()).toContain('neue Version wird geladen')
+    expect(wrapper.find('[data-test="update-start"]').exists()).toBe(false)
+    wrapper.unmount()
   })
 
-  it('warnt, wenn der Update-Dienst nicht erreichbar ist', () => {
-    const wrapper = mountMit({
-      check: check({
-        webhook: {
-          configured: true,
-          target: 'http://host.docker.internal:3000',
-          reachable: false,
-          reason: 'ECONNREFUSED',
-          selfCall: false,
-          publicTarget: null,
-          publicReachable: false,
-          publicReason: null,
-        },
-      }),
-    })
-    const warnung = wrapper.get('[data-test="update-webhook-nicht-erreichbar"]')
-    expect(warnung.text()).toContain('ECONNREFUSED')
+  it('zeigt einen fehlgeschlagenen Lauf mit Grund und Protokoll', async () => {
+    api.status = {
+      online: true,
+      lastSeen: null,
+      state: {
+        id: 'r0',
+        phase: 'failed',
+        ok: false,
+        step: 'pruefen',
+        message: 'Konfiguration weicht ab',
+        startedAt: null,
+        finishedAt: null,
+        versionBefore: null,
+        versionAfter: null,
+        log: 'zeile 1',
+      },
+    }
+    const wrapper = mountMit({ check: check() })
+    await flushPromises()
+    expect(wrapper.get('[data-test="update-fehlgeschlagen"]').text()).toContain(
+      'Konfiguration weicht ab',
+    )
   })
 
-  it('zeigt den oeffentlichen Endpunkt statt der internen Adresse', () => {
-    const wrapper = mountMit({
-      check: check({
-        webhook: {
-          configured: true,
-          target: 'http://host.docker.internal:4280',
-          reachable: true,
-          reason: null,
-          selfCall: false,
-          publicTarget: 'https://castel.sa-ma.online/api/admin/update/webhook',
-          publicReachable: true,
-          publicReason: null,
-        },
-      }),
-    })
-    const oeffentlich = wrapper.get('[data-test="update-webhook-oeffentlich"]')
-    expect(oeffentlich.text()).toContain('https://castel.sa-ma.online/api/admin/update/webhook')
-    expect(oeffentlich.text()).not.toContain('host.docker.internal')
+  it('kopiert den Update-Befehl in die Zwischenablage', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const wrapper = mountMit({ check: check() })
+    await wrapper.get('[data-test="update-kopieren"]').trigger('click')
+    expect(writeText).toHaveBeenCalledWith('docker compose pull && docker compose up -d')
   })
 
-  it('warnt bei einem Self-Call auf die API selbst', () => {
+  it('zeigt statt des Befehls einen Hinweis, solange das Image noch gebaut wird', () => {
+    const wrapper = mountMit({ check: check({ imageReady: false }) })
+    wrapper.get('[data-test="update-image-baut"]')
+    expect(wrapper.find('[data-test="update-befehl"]').exists()).toBe(false)
+  })
+
+  it('listet offene PRs als noch nicht installierbar, auch wenn aktuell', () => {
     const wrapper = mountMit({
       check: check({
-        webhook: {
-          configured: true,
-          target: 'http://127.0.0.1:3000',
-          reachable: false,
-          reason: 'SELF_CALL',
-          selfCall: true,
-          publicTarget: null,
-          publicReachable: false,
-          publicReason: null,
-        },
+        updateAvailable: false,
+        pendingPrs: [
+          { number: 4, title: 'Facelifting', url: 'https://github.com/icem0/castel/pull/4' },
+        ],
       }),
     })
-    wrapper.get('[data-test="update-webhook-selfcall"]')
+    expect(wrapper.get('[data-test="update-offene-prs"]').text()).toContain('main')
+    expect(wrapper.text()).toContain('#4')
+    expect(wrapper.text()).toContain('Facelifting')
+  })
+
+  it('bietet ohne Update-Dienst keinen Start-Button an, nur den Befehl', async () => {
+    const wrapper = mountMit({ check: check() })
+    await flushPromises()
+    wrapper.get('[data-test="update-updater-offline"]')
+    expect(wrapper.find('[data-test="update-start"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="update-dialog"]').exists()).toBe(false)
+    // Only "check" and "copy command" - nothing that starts an update.
+    expect(wrapper.findAll('button').map((b) => b.attributes('data-test'))).toEqual([
+      'update-kopieren',
+      'update-pruefen',
+    ])
+  })
+
+  it('zeigt keinen Server-Hinweis, wenn kein Update verfuegbar ist', () => {
+    const wrapper = mountMit({ check: check({ updateAvailable: false }) })
+    expect(wrapper.find('[data-test="update-verfuegbar"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="update-manuell"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="update-befehl"]').exists()).toBe(false)
   })
 })
