@@ -14,12 +14,15 @@ import { closeDb, getDb } from '../../db/client.js'
 import { geraete, users } from '../../db/schema.js'
 import { syncRoutes } from '../../sync/routes.js'
 import { adminRoutes } from '../../admin/routes.js'
+import { registerRateLimit } from '../../auth/rate-limit.js'
 
 const HAT_DB = process.env['CASTEL_TEST_DB'] === '1' && Boolean(process.env['DATABASE_URL'])
 
 const USER_ID = 'device-reset-test-user'
-const DEVICE_ID_A = 'device-reset-test-device-a'
-const DEVICE_ID_B = 'device-reset-test-device-b'
+// The heartbeat schema now demands a UUID (`z.string().uuid()`),
+// because that endpoint CREATES the `geraete`-Row - the fixtures follow suit.
+const DEVICE_ID_A = '3f1c9b0e-7d2a-4c3b-9e8f-1a2b3c4d5e6f'
+const DEVICE_ID_B = '4e2d8a11-6c3b-4d4c-8f7e-2b3c4d5e6f70'
 
 let app: FastifyInstance
 
@@ -61,6 +64,9 @@ describe.skipIf(!HAT_DB)('Geraete-Reset (Integration, echte Postgres)', () => {
       instance.addHook('onRequest', async (req) => {
         ;(req as { authUser?: { sub: string } }).authUser = { sub: USER_ID }
       })
+      // The Sync-Routes now carry a per-user rate limit, which
+      // needs the @fastify/rate-limit plugin registered (global: false).
+      await registerRateLimit(instance)
       await syncRoutes(instance)
       await adminRoutes(instance)
     })

@@ -50,18 +50,18 @@ Die Details (Fundstelle, Angriffspfad, Empfehlung) stehen ausschließlich in
 
 | Bereich | zuletzt geprüft (Commit-SHA) | Datum | offen | behoben | angenommen | Fehlbefund |
 |---------|------------------------------|-------|-------|---------|------------|------------|
-| A Authentifizierung / Sessions / Tokens | 42b01858 → 326cd4d | 2026-11-06 | 0 | 3 | 0 | 0 |
-| B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → v1.1.61 → v1.1.68 | 2026-12-11 | 0 | 15 | 4 | 2 |
-| C Input-Validierung / Injection | 42b01858 → 326cd4d → v1.1.68 | 2026-12-11 | 0 | 2 | 0 | 0 |
+| A Authentifizierung / Sessions / Tokens | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
+| B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 → v1.1.69 | 2026-12-11 | 0 | 16 | 4 | 2 |
+| C Input-Validierung / Injection | 42b01858 → 326cd4d → v1.1.69 | 2026-12-11 | 0 | 2 | 0 | 0 |
 | D Frontend (XSS, CSP, lokale Speicherung) | 42b01858 → 326cd4d | 2026-11-06 | 0 | 2 | 3 | 0 |
-| E HTTP-Hardening | 42b01858 → 326cd4d | 2026-11-06 | 0 | 1 | 0 | 0 |
+| E HTTP-Hardening | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
 | F Secrets / Config | 42b01858 → 326cd4d | 2026-11-06 | 0 | 0 | 0 | 0 |
-| G Dateien (Upload / Download / Pfade) | 42b01858 → 326cd4d → v1.1.68 | 2026-12-11 | 0 | 0 | 1 | 0 |
-| H Abhängigkeiten | 42b01858 → 326cd4d | 2026-11-06 | 0 | 0 | 0 | 0 |
+| G Dateien (Upload / Download / Pfade) | 42b01858 → 326cd4d → 9052d14 → v1.1.69 | 2026-12-11 | 0 | 1 | 1 | 0 |
+| H Abhängigkeiten | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 1 | 0 | 0 |
 | I Docker / Compose | 42b01858 → 326cd4d | 2026-11-06 | 0 | 0 | 1 | 0 |
-| J CI / CD | 42b01858 → 326cd4d | 2026-11-06 | 0 | 2 | 0 | 0 |
+| J CI / CD | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 3 | 0 | 0 |
 | K Logging / personenbezogene Daten | 42b01858 → 326cd4d | 2026-11-06 | 0 | 0 | 1 | 0 |
-| **Gesamt** | 42b01858 → 326cd4d | 2026-11-06 | **0** | **25** | **10** | **2** |
+| **Gesamt** | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | **0** | **35** | **10** | **2** |
 
 Route-recheck 2026-11-26 (`8d77c82`): The settings menu was redesigned — new
 routes `/einstungen/account` and `/einstungen/benachrichtigengs` (open to every
@@ -90,7 +90,21 @@ updater, lock, cooldown and the request content; a script test covers the
 sequence, the config guard and id sanitising. Areas B and I re-checked. No new
 findings.
 
-Route-recheck 2026-12-11 (v1.1.68): server-wide appearance ("Darstellung").
+Black-box re-test 2026-12-11 (`9052d14`): second, independent run against the live
+deployment with `curl` only — no attacker network inside, no account, no agent key.
+Method: fingerprint the chain (edge, TLS, framework), probe every unauthenticated
+entrypoint, check header ownership across the three layers, and measure the
+availability limits that an anonymous visitor can reach. The stand was then
+compared against the sources in the working tree and against
+`.security/findings.md` (Lauf 1) so that already known and accepted behaviour is
+linked, not recounted. Details (Fundstelle, Angriffspfad, Empfehlung) stehen
+exclusively in `.security/findings-pentest-2026-12-11.md`. All findings of this
+run were fixed in the same commit (released as v1.1.68); one entry had already been removed upstream by the
+one-click-update refactor (the token-only inbound route it refers to is no longer
+registered), the rest are operator settings in front of the origin (Cloudflare WAF,
+Access, edge-cache rule) and are listed as such.
+
+Route-recheck 2026-12-11 (v1.1.69): server-wide appearance ("Darstellung").
 The global setting `erscheinung` is admin-only in the sync resolver
 (`ADMIN_ONLY_KEYS`, global slot only) and validated with a strict zod schema
 (`#rrggbb` colours, bounded numbers, max. 1000 chars) before the LWW upsert.

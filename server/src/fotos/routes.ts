@@ -136,5 +136,12 @@ export async function fotoStaticRoutes(app: FastifyInstance): Promise<void> {
     constraints: {},
     // Serve ohne Index für Verzeichnisse
     index: [],
+    // The plugin would send `Cache-Control: public, max-age=0`.
+    // nginx im PWA-Container owns the answer for /fotos/ (it hides this header
+    // and writes `private, max-age=120, must-revalidate`), so the API says
+    // nothing at all. `public` in front of a shared cache is exactly the
+    // mistake: produktphotos are a second, unauthenticated archive, and the
+    // cached 200/404 difference is an existence-oracle.
+    cacheControl: false,
   })
 }

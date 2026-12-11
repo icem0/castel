@@ -34,6 +34,7 @@ import { hatBerechtigung } from '../domain/rollen.js'
 import type { NotificationGateway } from '../services/notification-gateway.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
+import { syncRateLimit } from '../auth/rate-limit.js'
 
 /**
  * Liefert den Anfang des Sync-Fensters (`inventur.sichtbarAb`) als ISO-String.
@@ -108,10 +109,21 @@ export async function syncRoutes(
   app: FastifyInstance,
   notificationGateway: NotificationGateway,
 ): Promise<void> {
+  // A device id is a UUID on the wire (`src/domain/ids.ts` →
+  // `neueUuid()`), both on the heartbeat and on the error-report routes. The
+  // heartbeat CREATES the row, so free text there would mint unbounded rows.
+  const deviceIdSchema = z.string().uuid()
+
+  // Authenticated does not mean unbounded. One worker tick costs
+  // about six requests, so 120/min per signed-in user leaves the real Sync
+  // traffic untouched, while a script holding a valid JWT can no longer hammer
+  // snapshot/push/heartbeat or page the archive endlessly.
+  const syncLimiter = syncRateLimit(app)
+
   // ---------- GET /api/sync/snapshot?since=<iso>&mindestSince=<iso> ----------
   app.get<{ Querystring: { since?: string; mindestSince?: string } }>(
     '/api/sync/snapshot',
-    { preHandler: app.requireAuth },
+    { preHandler: [app.requireAuth, syncLimiter] },
     async (req, reply) => {
       // During a restore the database is a mixture of old and new state —
       // a snapshot in that window would be neither. The client retries on
@@ -417,7 +429,7 @@ export async function syncRoutes(
   // ---------- GET /api/sync/status ----------
   // Liefert Server-Zeit + Row-Counts pro Tabelle. Wird vom Client genutzt,
   // um die Divergenz zwischen lokaler IndexedDB und Postgres anzuzeigen.
-  app.get('/api/sync/status', { preHandler: app.requireAuth }, async (_req, reply) => {
+  app.get('/api/sync/status', { preHandler: [app.requireAuth, syncLimiter] }, async (_req, reply) => {
     const db = getDb()
     const counts = await countRows(db, await leseSyncFensterIso(db))
     return reply.send({
@@ -432,7 +444,7 @@ export async function syncRoutes(
   // stale local outbox would push pre-restore state back into the restored
   // server. On mismatch the client wipes its IndexedDB and pulls a full
   // snapshot (see src/services/sync/worker.ts).
-  app.get('/api/sync/restore-epoch', { preHandler: app.requireAuth }, async (_req, reply) => {
+  app.get('/api/sync/restore-epoch', { preHandler: [app.requireAuth, syncLimiter] }, async (_req, reply) => {
     return reply.send({ restoreEpoch: await leseRestoreEpoch() })
   })
 
@@ -443,15 +455,25 @@ export async function syncRoutes(
   // serverseitig ausgeloesten lokalen DB-Reset ausfuehren soll
   // (siehe AGENTS.md "Geraete-Reset"). Der Client merkt sich den zuletzt
   // angewendeten Reset, damit der Befehl genau einmal pro Flag wirksam wird.
+  // Das Heartbeat creates a row per NEW id, so free text would let any
+  // signed-in user (or a script holding a valid JWT) plant an unbounded number
+  // of `geraete`-Rows. The PWA generates exactly a UUID
+  // (`src/auth/device.ts` → `neueUuid()`), so the schema stays honest.
   const deviceHeartbeatSchema = z.object({
-    deviceId: z.string().min(1).max(128),
+    deviceId: z.string().uuid(),
     appVersion: z.string().max(64).optional().default(''),
     lastAppliedResetAt: z.string().datetime().optional(),
   })
 
+  // UUIDs alone do not bound the row count (a script can
+  // generate valid ones). A real user has a handful of Endgeraets; beyond this
+  // cap a NEW device is simply not registered any more, so neither this table
+  // nor its FK-subordinates can be grown by hammering the heartbeat.
+  const MAX_GERAETE_PER_USER = 25
+
   app.post(
     '/api/sync/device-heartbeat',
-    { preHandler: app.requireAuth },
+    { preHandler: [app.requireAuth, syncLimiter] },
     async (req, reply) => {
       const parsed = deviceHeartbeatSchema.safeParse(req.body)
       if (!parsed.success) {
@@ -460,16 +482,31 @@ export async function syncRoutes(
       const { deviceId, appVersion, lastAppliedResetAt } = parsed.data
       const userId = req.authUser!.sub
       const db = getDb()
-      // Ownership: the device row follows the user who logs in last (a
-      // shared browser changes the owner — the heartbeat must not fail
-      // there). The admin's reset flag, however, belongs to the device and
-      // is neither delivered to nor cleared by a foreign user (SEC-011).
-      const owner = await db
+
+      // Cap the devices per user before a new row is born.
+      const bekannt = await db
         .select({ userId: geraete.userId })
         .from(geraete)
         .where(eq(geraete.id, deviceId))
         .limit(1)
-      const istEigenesGeraet = !owner[0] || owner[0].userId === userId
+      if (bekannt.length === 0) {
+        const owned = await db
+          .select({ id: geraete.id })
+          .from(geraete)
+          .where(eq(geraete.userId, userId))
+          .limit(MAX_GERAETE_PER_USER + 1)
+        if (owned.length > MAX_GERAETE_PER_USER) {
+          return reply.code(409).send({
+            code: 'DEVICE_LIMIT',
+            message: `Es stehen schon ${MAX_GERAETE_PER_USER} Endgerätes registried — das neue wird nicht angelegt.`,
+          })
+        }
+      }
+      // Ownership: the device row follows the user who logs in last (a
+      // shared browser changes the owner — the heartbeat must not fail
+      // there). The admin's reset flag, however, belongs to the device and
+      // is neither delivered to nor cleared by a foreign user (SEC-011).
+      const istEigenesGeraet = !bekannt[0] || bekannt[0].userId === userId
       const fingerprint = JSON.stringify({
         userAgent: req.headers['user-agent'],
         appVersion,
@@ -518,7 +555,10 @@ export async function syncRoutes(
   // angemeldeten User und seinem Endgeraet zu. Pro Endgeraet werden nur
   // die letzten 2 Reports aufbewahrt (aelteste werden beim Insert geloescht).
   const syncErrorReportSchema = z.object({
-    deviceId: z.string().min(1).max(128),
+    // Same shape as the heartbeat that creates the row, so no
+    // free-text device id can ever be referenced here (the FK to `geraete`
+    // would otherwise answer with a raw DB error).
+    deviceId: z.string().uuid(),
     occurredAt: z.string().datetime(),
     source: z.string().min(1),
     code: z.string().min(1),
@@ -534,7 +574,7 @@ export async function syncRoutes(
 
   app.post(
     '/api/sync/sync-error-report',
-    { preHandler: app.requireAuth },
+    { preHandler: [app.requireAuth, syncLimiter] },
     async (req, reply) => {
       const parsed = syncErrorReportSchema.safeParse(req.body)
       if (!parsed.success) {
@@ -619,12 +659,17 @@ export async function syncRoutes(
   // dann wieder leer sein und nicht alte Fehler anzeigen.
   app.delete(
     '/api/sync/sync-error-report',
-    { preHandler: app.requireAuth },
+    { preHandler: [app.requireAuth, syncLimiter] },
     async (req, reply) => {
-      const deviceId = (req.query as { deviceId?: unknown } | undefined)?.deviceId
-      if (typeof deviceId !== 'string' || deviceId.length === 0) {
-        return reply.code(400).send({ code: 'VALIDATION', message: 'deviceId erforderlich' })
+      const rohDeviceId = (req.query as { deviceId?: unknown } | undefined)?.deviceId
+      // The id is a UUID on the wire (the client generates it
+      // with `neueUuid()`); a free-text query parameter would only ever miss,
+      // so rejecting it early keeps the route honest.
+      const parsedDeviceId = deviceIdSchema.safeParse(rohDeviceId)
+      if (!parsedDeviceId.success) {
+        return reply.code(400).send({ code: 'VALIDATION', message: 'deviceId must be a UUID' })
       }
+      const deviceId = parsedDeviceId.data
       const userId = req.authUser!.sub
       const db = getDb()
 
@@ -659,7 +704,7 @@ export async function syncRoutes(
   // a partial/aborted push or a server-side deletion). Bookings are the
   // default for backward compatibility; master data can be checked by
   // passing `entity`.
-  app.post('/api/sync/reconcile', { preHandler: app.requireAuth }, async (req, reply) => {
+  app.post('/api/sync/reconcile', { preHandler: [app.requireAuth, syncLimiter] }, async (req, reply) => {
     const parsed = reconcileSchema.safeParse(req.body)
     if (!parsed.success) {
       return reply.code(400).send({ code: 'VALIDATION', issues: parsed.error.issues })
@@ -752,7 +797,7 @@ export async function syncRoutes(
   })
 
   // ---------- POST /api/sync/push ----------
-  app.post('/api/sync/push', { preHandler: app.requireAuth }, async (req, reply) => {
+  app.post('/api/sync/push', { preHandler: [app.requireAuth, syncLimiter] }, async (req, reply) => {
     // A push during a restore would write the pre-restore state back into
     // the freshly restored tables. The client retries on its next tick.
     if (restoreGesperrt()) {
@@ -873,7 +918,7 @@ export async function syncRoutes(
   // Friert den Bestand zum Stichtag als Snapshot für die Buchhaltung ein.
   // Idempotent pro Stichtag-Datum: ein zweiter Aufruf für dasselbe Datum
   // liefert den bestehenden Stand zurück, ohne neue Positionen anzulegen.
-  app.post('/api/inventur/abschliessen', { preHandler: app.requireAuth }, async (req, reply) => {
+  app.post('/api/inventur/abschliessen', { preHandler: [app.requireAuth, syncLimiter] }, async (req, reply) => {
     const user = req.authUser
     if (!user) return reply.code(401).send({ code: 'UNAUTHORIZED' })
     if (!(await hatBerechtigung(user.rollen, 'inventur.abschliessen'))) {
@@ -990,7 +1035,7 @@ export async function syncRoutes(
   // und verschiebt das Sync-Fenster `inventur.sichtbarAb` auf jetzt. Ältere
   // Buchungen bleiben serverseitig im Archiv und werden nicht mehr an
   // Clients ausgeliefert (PWA-Datensatz wird nicht aufgebläht).
-  app.post('/api/inventur/rebase', { preHandler: app.requireAuth }, async (req, reply) => {
+  app.post('/api/inventur/rebase', { preHandler: [app.requireAuth, syncLimiter] }, async (req, reply) => {
     const user = req.authUser
     if (!user) return reply.code(401).send({ code: 'UNAUTHORIZED' })
     if (!(await hatBerechtigung(user.rollen, 'inventur.abschliessen'))) {
@@ -1102,7 +1147,7 @@ export async function syncRoutes(
 
   // ---------- GET /api/inventur/archiv/optionen ----------
   // Liefert die Filter-Optionen für das Buchungsarchiv: Artikel, Standorte, User.
-  app.get('/api/inventur/archiv/optionen', { preHandler: app.requireAuth }, async (req, reply) => {
+  app.get('/api/inventur/archiv/optionen', { preHandler: [app.requireAuth, syncLimiter] }, async (req, reply) => {
     const user = req.authUser
     if (!user) return reply.code(401).send({ code: 'UNAUTHORIZED' })
     if (!(await hatBerechtigung(user.rollen, 'inventur.lesen'))) {
@@ -1134,7 +1179,7 @@ export async function syncRoutes(
   // ---------- POST /api/inventur/archiv ----------
   // Liefert alte Buchungen aus dem Journal mit Filter + Paging.
   // Zeigt alle Buchungstypen (inkl. Stornos) als Historie.
-  app.post('/api/inventur/archiv', { preHandler: app.requireAuth }, async (req, reply) => {
+  app.post('/api/inventur/archiv', { preHandler: [app.requireAuth, syncLimiter] }, async (req, reply) => {
     const user = req.authUser
     if (!user) return reply.code(401).send({ code: 'UNAUTHORIZED' })
     if (!(await hatBerechtigung(user.rollen, 'inventur.lesen'))) {

@@ -72,9 +72,12 @@ export default defineConfig({
         LOG_LEVEL: 'warn',
         CORS_ORIGIN: PWA_URL,
         COOKIE_DOMAIN: '127.0.0.1',
-        // Every spec logs in two browser contexts; the production limit of
-        // 5 logins per minute would throttle the suite.
+        // Every spec logs in two browser contexts plus a few API logins per
+        // account; the production limits (5 per minute per client, 5 per 15
+        // minutes per account) would throttle the suite. The buckets themselves
+        // are covered by the rate-limit unit tests, not here.
         RATE_LIMIT_LOGIN_MAX: '1000',
+        RATE_LIMIT_LOGIN_ACCOUNT_MAX: '1000',
         FOTOS_DIR: `${E2E_TMP}/fotos`,
         BACKUP_DIR: `${E2E_TMP}/backups`,
         DATANORM_DIR: `${E2E_TMP}/datanorm`,

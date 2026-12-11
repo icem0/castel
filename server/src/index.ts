@@ -66,7 +66,23 @@ async function main() {
   })
 
   // Plugins
-  await app.register(fastifyHelmet, { contentSecurityPolicy: false })
+  //
+  // Nginx im PWA-Container is the layer that faces the browser
+  // and already owns CSP, HSTS, X-Frame-Options, X-Content-Type-Options,
+  // Referrer-Policy and Permissions-Policy (nginx-security-headers.conf plus
+  // the HSTS snippet the entrypoint writes). helmet emitted several of them a
+  // second time, so responses carried duplicate headers - and per RFC 6797 a
+  // user agent processes only the FIRST Strict-Transport-Security value, i.e.
+  // whichever layer happened to win decided the effective policy and a
+  // Preload submission would fail on the mismatch. One header, one layer:
+  // the API stays silent about everything nginx already sends.
+  await app.register(fastifyHelmet, {
+    contentSecurityPolicy: false,
+    strictTransportSecurity: false,
+    xFrameOptions: false,
+    xContentTypeOptions: false,
+    referrerPolicy: false,
+  })
   await app.register(fastifyCors, {
     origin: config.CORS_ORIGIN,
     credentials: true,
@@ -90,9 +106,14 @@ async function main() {
   }
 
   // Health-Endpoint (zuerst, kein Auth)
+  //
+  // Only a liveness signal. The old body named the service
+  // ("castel-server") and thereby confirmed the framework/version family to an
+  // anonymous visitor; `status` + `time` say nothing an attacker could not
+  // already infer from the responses. The compose-Healthcheck only looks at
+  // HTTP 200, so it stays unaffected.
   app.get('/api/healthz', async () => ({
     status: 'ok',
-    service: 'castel-server',
     time: new Date().toISOString(),
   }))
 
