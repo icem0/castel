@@ -112,6 +112,14 @@ Klar trennen — beides kommt **nicht** zusammen in der DB ab:
 - **`etiketten_bogen_layout`** ist deshalb explizit dokumentiert: Identität ist der **User** (`unique Index auf user_id`, eine Zeile pro User), nicht die UUID. Die PWA kennt den Server-Stand nicht und queued immer **`upsert`** (analog `einstellung`); `delete` (Reset auf Defaults) trägt **den vollständigen Datensatz** — das Payload-Schema akzeptiert für `delete` zusätzlich nur (`id`, `userId`), damit ältere Clients nicht den ganzen Push brechen. LWW läuft auf `geaendert_am`.
 - **Regel für neue Entities**: Schema (Server) + Store-`queueOp` (PWA) + Test, der das exakte vom Client gesendete Op durch `pushPayloadSchema` jagt, immer zusammen ändern.
 
+### Sync-Cursor `sync_am` (inkrementeller Pull)
+
+- **Der Pull filtert auf `sync_am`, nie auf `geaendert_am`/`erstellt_am`.** Jede inkrementell synchronisierte Tabelle hat seit Migration `0036` die Spalte `sync_am`, die ein DB-Trigger bei jedem INSERT/UPDATE mit `clock_timestamp()` setzt. `geaendert_am` bleibt der LWW-Wert und kann vom Client stammen (Offline-Änderung) — als Cursor taugt er nicht.
+- **Überlappungsfenster**: `GET /api/sync/snapshot` liest ab `since − SYNC_OVERLAP_MS` (120 s, `server/src/sync/cursor.ts`), weil eine Zeile erst beim Commit sichtbar wird. Doppelte Zeilen sind harmlos, der Client spielt idempotent ein. `serverTime` kommt aus der DB-Uhr und wird **vor** den Abfragen gelesen.
+- **Neue synchronisierte Tabelle**: Spalte + Trigger + Index wie in `0036_sync_am.sql` anlegen und im Snapshot auf `sync_am` filtern. Die Spalte steht bewusst nicht im Drizzle-Schema (wird nicht an Clients ausgeliefert).
+- **`bestand` je Paar serialisieren**: Vor `berechneBestand` im Push `sperreBestandPaar()` aufrufen (Advisory-Lock bis Transaktionsende), sonst überschreiben parallele Pushes den Bestand mit einem Wert ohne die jeweils andere Buchung. `upsertBestandRow` setzt `geaendert_am` mit der DB-Uhr nach dem Lock.
+- **Client**: `patchBestandNachPush` behält den Server-Zeitstempel der lokalen `bestand`-Zeile; ein lokaler Zeitstempel würde spätere Server-Zeilen im LWW-Vergleich verlieren lassen.
+
 ### Inventur
 
 - **Berechtigungen (granular, stapelbar):** `inventur.lesen` (Bestand/Inventur-Stand, Liste „Artikel ohne Inventur", Archiv einsehen), `inventur.erstellen` (Inventur-Buchung anlegen, Bulk-Button „Inventurwert setzen"), `inventur.stichtag` (Stichtag + Vorlauf-Tage auf der Inventur-Seite setzen), `inventur.abschliessen` (Stichtag abschließen / Snapshot einfrieren), `inventur.export` (PDF/CSV für die Buchhaltung). Die Preisspalten im PDF benötigen zusätzlich `einkaufspreis` (nur Admin). `admin` hat alle automatisch. `lagerist` bekommt `inventur.lesen`, `inventur.erstellen`, `inventur.stichtag`, `inventur.export`, `inventur.abschliessen` im Seed.

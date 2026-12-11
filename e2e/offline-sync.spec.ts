@@ -51,15 +51,12 @@ test.describe('Offline/Online-Synchronisation mit zwei Clients', () => {
     await expect(bestandKarte(lagerist)).toHaveText('5')
   })
 
-  // Known sync bug, found by this spec: when both clients push at the same
-  // moment, one of them keeps showing only its own booking although both
-  // bookings are in its IndexedDB and the server's `bestand` row is correct.
-  // The incremental pull never re-delivers the updated `bestand` row (its
-  // `geaendert_am` is taken before the push transaction commits, so a
-  // concurrent pull can move `since` past it), and the count-based
-  // self-healing does not notice because the row counts match. Fails in
-  // roughly 2 of 3 runs. Re-enable once the server side is fixed.
-  test.fixme('gleichzeitige Offline-Buchungen beider Clients werden zusammengeführt', async ({
+  // Regression for three sync defects this spec found: the pull filtered on
+  // LWW timestamps instead of the server-set `sync_am`, concurrent pushes on
+  // the same pair could overwrite `bestand` with one booking missing, and the
+  // device stamped its patched `bestand` row with the local clock so later
+  // server rows lost the LWW comparison.
+  test('gleichzeitige Offline-Buchungen beider Clients werden zusammengeführt', async ({
     browser,
     request,
   }) => {

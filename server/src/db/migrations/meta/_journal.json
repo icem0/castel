@@ -253,6 +253,13 @@
       "when": 1796987938488,
       "tag": "0035_branding_bilder",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796991971700,
+      "tag": "0036_sync_am",
+      "breakpoints": true
     }
   ]
 }

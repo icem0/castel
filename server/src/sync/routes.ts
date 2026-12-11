@@ -35,6 +35,7 @@ import type { NotificationGateway } from '../services/notification-gateway.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { syncRateLimit } from '../auth/rate-limit.js'
+import { pullUntergrenze } from './cursor.js'
 
 /**
  * Liefert den Anfang des Sync-Fensters (`inventur.sichtbarAb`) als ISO-String.
@@ -105,6 +106,15 @@ async function countRows(
   }
 }
 
+/** Current time of the database clock as ISO string (see `sync_am`). */
+async function leseDbZeit(db: ReturnType<typeof getDb>): Promise<string> {
+  const rows = (await db.execute(sql`SELECT clock_timestamp() AS jetzt`)) as unknown as Array<{
+    jetzt: Date | string
+  }>
+  const jetzt = rows[0]?.jetzt
+  return jetzt === undefined ? new Date().toISOString() : new Date(jetzt).toISOString()
+}
+
 export async function syncRoutes(
   app: FastifyInstance,
   notificationGateway: NotificationGateway,
@@ -139,7 +149,12 @@ export async function syncRoutes(
         return reply.code(400).send({ code: 'VALIDATION', issues: parsed.error.issues })
       }
       const since = parsed.data.since ? new Date(parsed.data.since) : new Date(0)
-      const sinceIso = since.toISOString()
+      // Filter on the server-set `sync_am` (Migration 0036), not on the LWW
+      // timestamps, and re-read an overlap window before `since` — see
+      // `./cursor.ts`. `geaendert_am` may come from the client (offline edit)
+      // and server-set values are taken before the commit; both let rows
+      // slip behind the client's marker.
+      const sinceIso = pullUntergrenze(since).toISOString()
       // mindestSince: optionaler Filter für Mindestbestand-Ereignisse.
       // Default = Anbeginn der Zeit (alle Events). Der Client sendet den
       // zuletzt gesehenen Event-Timestamp, um nur die Änderungen zu ziehen.
@@ -150,6 +165,11 @@ export async function syncRoutes(
       const db = getDb()
       const user = req.authUser
       if (!user) return reply.code(401).send({ code: 'UNAUTHORIZED' })
+
+      // The client's next `since`. Taken from the database clock (same
+      // clock as `sync_am`) and BEFORE the reads, so nothing written during
+      // the reads can end up behind it.
+      const serverTime = await leseDbZeit(db)
 
       // Sync-Fenster: Buchungen, die älter sind als `inventur.sichtbarAb`
       // (serverseitig gesetzt durch den Rebase-Endpunkt), werden nicht mehr
@@ -178,25 +198,25 @@ export async function syncRoutes(
         db
           .select()
           .from(artikel)
-          .where(sql`${artikel.geaendertAm} > ${sinceIso}`),
+          .where(sql`${artikel}.sync_am > ${sinceIso}`),
         db
           .select()
           .from(standorte)
-          .where(sql`${standorte.geaendertAm} > ${sinceIso}`),
+          .where(sql`${standorte}.sync_am > ${sinceIso}`),
         db
           .select()
           .from(projekte)
-          .where(sql`${projekte.geaendertAm} > ${sinceIso}`),
+          .where(sql`${projekte}.sync_am > ${sinceIso}`),
         db
           .select()
           .from(buchungen)
           .where(
             and(
-              sql`${buchungen.erstelltAm} > ${sinceIso}`,
+              sql`${buchungen}.sync_am > ${sinceIso}`,
               sql`${buchungen.erstelltAm} >= ${fensterIso}`,
             ),
           ),
-        db.select().from(bestand).where(sql`${bestand.geaendertAm} > ${sinceIso}`),
+        db.select().from(bestand).where(sql`${bestand}.sync_am > ${sinceIso}`),
         // Einstellungen: alle globalen + die des eingeloggten Users.
         // Server-interne Marker (`sync.*`, `backup.*`, `server.restoreEpoch`)
         // bleiben draußen — sonst wären sie in der IndexedDB der Clients und
@@ -207,7 +227,7 @@ export async function syncRoutes(
           .from(einstellungen)
           .where(
             and(
-              sql`${einstellungen.geaendertAm} > ${sinceIso}`,
+              sql`${einstellungen}.sync_am > ${sinceIso}`,
               or(isNull(einstellungen.userId), eq(einstellungen.userId, user.sub)),
               notInArray(einstellungen.key, [...INTERN_EINSTELLUNGS_KEYS]),
             ),
@@ -226,22 +246,22 @@ export async function syncRoutes(
         db
           .select()
           .from(hersteller)
-          .where(sql`${hersteller.geaendertAm} > ${sinceIso}`),
+          .where(sql`${hersteller}.sync_am > ${sinceIso}`),
         // Mindestbestand je (Artikel, Standort) — LWW ueber `geaendert_am`.
         db
           .select()
           .from(artikelStandortMindestbestaende)
-          .where(sql`${artikelStandortMindestbestaende.geaendertAm} > ${sinceIso}`),
+          .where(sql`${artikelStandortMindestbestaende}.sync_am > ${sinceIso}`),
         // Akkutausch: Netzteile — LWW ueber `geaendert_am`.
         db
           .select()
           .from(akkuNetzteile)
-          .where(sql`${akkuNetzteile.geaendertAm} > ${sinceIso}`),
+          .where(sql`${akkuNetzteile}.sync_am > ${sinceIso}`),
         // Akkutausch: Projektakkus — LWW ueber `geaendert_am`.
         db
           .select()
           .from(akkuProjekte)
-          .where(sql`${akkuProjekte.geaendertAm} > ${sinceIso}`),
+          .where(sql`${akkuProjekte}.sync_am > ${sinceIso}`),
         // Akkutausch: Bestell-Snapshots — filter on server time. A snapshot
         // that was undone after `since` is pulled again, otherwise the undo
         // would never arrive on the other devices.
@@ -249,10 +269,9 @@ export async function syncRoutes(
           .select()
           .from(akkuBestellungen)
           .where(
-            or(
-              sql`${akkuBestellungen.bestelltAm} > ${sinceIso}`,
-              sql`${akkuBestellungen.stornoAm} > ${sinceIso}`,
-            ),
+            // `sync_am` also moves on the undo (UPDATE), so one filter
+            // covers both the order and its storno.
+            sql`${akkuBestellungen}.sync_am > ${sinceIso}`,
           ),
         // Benutzerdefiniertes Bogen-Layout (pro User).
         db
@@ -260,7 +279,7 @@ export async function syncRoutes(
           .from(etikettenBogenLayout)
           .where(
             and(
-              sql`${etikettenBogenLayout.geaendertAm} > ${sinceIso}`,
+              sql`${etikettenBogenLayout}.sync_am > ${sinceIso}`,
               eq(etikettenBogenLayout.userId, user.sub),
             ),
           ),
@@ -286,7 +305,7 @@ export async function syncRoutes(
       const hatEinkaufpreis = await hatBerechtigung(user.rollen, 'einkaufpreis')
 
       return reply.send({
-        serverTime: new Date().toISOString(),
+        serverTime,
         since: since.toISOString(),
         // mindestSince wird mitgeschickt, damit der Client den Marker
         // bei Bedarf aktualisieren kann (z. B. nach Pagination).

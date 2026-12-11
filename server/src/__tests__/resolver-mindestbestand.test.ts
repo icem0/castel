@@ -141,6 +141,11 @@ function makeSelect(state: MockState, scope: 'db' | 'tx') {
   })
 }
 
+/** Drizzle's insert builder is thenable and chainable (`onConflictDoUpdate`). */
+function insertErgebnis(): Promise<void> & { onConflictDoUpdate: () => Promise<void> } {
+  return Object.assign(Promise.resolve(), { onConflictDoUpdate: () => Promise.resolve() })
+}
+
 function makeMockDb(state: MockState): unknown {
   const insertFn = (table: unknown) => {
     const id = tableId(table)
@@ -159,7 +164,7 @@ function makeMockDb(state: MockState): unknown {
           // visible to the pool only after COMMIT.
           state.pending.push(booking)
         }
-        return Promise.resolve()
+        return insertErgebnis()
       },
     }
   }
@@ -174,6 +179,8 @@ function makeMockDb(state: MockState): unknown {
         select: makeSelect(state, 'tx'),
         insert: insertFn,
         update: updateFn,
+        // Advisory lock of `sperreBestandPaar` — no-op in the mock.
+        execute: () => Promise.resolve([]),
       }
       try {
         await fn(tx)
