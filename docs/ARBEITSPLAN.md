@@ -2,7 +2,7 @@
 
 Dieser Plan ordnet die 13 Punkte aus der Analyse vom 2026-12-11 in Phasen.
 Jede Zeile „PR“ ist ein eigener Branch mit eigenem PR gegen `main`
-(Squash-Merge). Nichts davon ist umgesetzt; Matthias gibt die Phasen frei.
+(Squash-Merge). Matthias hat am 2026-12-11 freigegeben, die Phasen der Reihe nach umzusetzen.
 
 Aufwand: **S** = bis ½ Tag, **M** = 1–2 Tage, **L** = mehrere Tage.
 
@@ -19,7 +19,7 @@ Input-Handling folgen dem Security-Abschnitt in `AGENTS.md`.
 | 1 | B | 1 | Sync-Lücke beim inkrementellen Pull | M | – |
 | 1 | C | 4 | Dauerhafter Browser-Speicher + Outbox-Warnung | S | – |
 | 2 | D | 8 | Routen lazy laden | S | – |
-| 2 | E | 10 | Dependabot | S | – |
+| 2 | E | 10 | Abhängigkeiten aktualisieren + Dependabot | M | – |
 | 3 | F | 3 | Update mit Sicherung und Rollback | M | – |
 | 3 | G | 2 | Backups außer Haus + Restore-Probe | M | F (gemeinsamer Backup-Aufruf) |
 | 4 | H | 5 | Sync-Rückmeldung in der Oberfläche | S–M | B |
@@ -124,16 +124,25 @@ Schritte:
 
 Abnahme: Start-Chunk deutlich kleiner, E2E grün.
 
-### PR E · Dependabot (Punkt 10) · S
+### PR E · Abhängigkeiten aktualisieren + Dependabot (Punkt 10) · M
 
-Bereiche: `.github/dependabot.yml`.
+Bereiche: `package.json`/`package-lock.json` (Root und `server/`),
+`.github/dependabot.yml`, `.github/workflows/build-and-push.yml`.
 
-Schritte: wöchentliche Updates für `/` und `/server` (npm), GitHub Actions
-und Docker-Basisimages; Gruppierung von Minor/Patch, damit nicht dutzende
-PRs entstehen. Hinweis: Husky-Versionsbump betrifft Bot-PRs nicht, die
-Version zieht der Squash-Merge nach – Vorgehen in `AGENTS.md` notieren.
+Schritte:
+1. `npm audit --omit=dev` in Root und `server/` auswerten; Laufzeit-
+   Abhängigkeiten auf fixe Versionen heben, Major-Sprünge einzeln mit
+   Changelog prüfen und Code anpassen.
+2. Im CI den Audit für `high`/`critical` in Laufzeit-Abhängigkeiten
+   blockierend machen (heute `|| true`).
+3. `.github/dependabot.yml`: wöchentliche Updates für `/` und `/server`
+   (npm), GitHub Actions und Docker-Basisimages; Minor/Patch gruppiert.
+   Hinweis: Der Husky-Versionsbump läuft in Bot-PRs nicht; vor dem Merge
+   Version in beiden `package.json` nachziehen – Vorgehen in `AGENTS.md`
+   notieren.
 
-Abnahme: erster Dependabot-Lauf erzeugt gruppierte PRs, CI läuft darauf.
+Abnahme: `npm audit --omit=dev` ohne `high`/`critical`, alle Tests und E2E
+grün, erster Dependabot-Lauf erzeugt gruppierte PRs.
 
 ---
 
