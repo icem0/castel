@@ -19,6 +19,12 @@ export default {
       groupAnalyse: 'Analyse',
       groupTools: 'Tools',
     },
+    outboxAlter: {
+      text: 'Einige Änderungen warten seit {seit} auf die Übertragung an den Server.',
+      stunden: '{anzahl} Stunden',
+      tage: '{anzahl} Tagen',
+      link: 'Jetzt prüfen',
+    },
     sync: {
       bannerTitel: 'Synchronisierung',
       nichtGespeichert: '{anzahl} Buchung(en) nicht auf dem Server gespeichert',
@@ -1365,6 +1371,14 @@ export default {
       quarantaene:
         '{anzahl} Outbox-Eintrag/Einträge sind stillgelegt und brauchen eine Entscheidung.',
       syncJetzt: 'Jetzt synchronisieren',
+      speicher: 'Speicher auf diesem Gerät',
+      speicherDauerhaft:
+        'Der Browser hält die lokale Datenbank dauerhaft vor. Er löscht sie auch bei knappem Speicher nicht von selbst.',
+      speicherFluechtig:
+        'Der Browser darf die lokale Datenbank bei knappem Speicher löschen. Noch nicht übertragene Änderungen gingen dabei verloren.',
+      speicherNichtUnterstuetzt: 'Dieser Browser meldet nicht, ob der Speicher dauerhaft ist.',
+      speicherBelegt: 'Belegt: {belegt} MB von {quota} MB.',
+      speicherAnfordern: 'Dauerhaften Speicher anfordern',
       zuruecksetzen: 'Lokale Datenbank zurücksetzen',
       zuruecksetzenHint:
         'Löscht die komplette Arbeitskopie auf diesem Gerät und lädt sie frisch vom Server. Hilft, wenn der Sync nicht konvergiert — z. B. nach dem Löschen von Buchungen auf dem Server (Geister-Buchungen) oder bei einer beschädigten lokalen Datenbank.',

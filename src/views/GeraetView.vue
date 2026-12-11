@@ -12,13 +12,18 @@ import InfoHint from '../components/InfoHint.vue'
 // The reset reuses `resetLocalDbAndPull`: stop the sync worker, drop
 // IndexedDB (outbox included), pull a complete snapshot, reload the page.
 
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getApiBaseUrl } from '../auth/api'
 import { jwtLesen } from '../auth/session'
 import { useSyncStore } from '../stores/sync'
 import { resetLocalDbAndPull } from '../services/sync/reset-local-db'
 import type { TableCounts } from '../services/sync/worker'
+import {
+  fordereDauerhaftenSpeicher,
+  leseSpeicherInfo,
+  type SpeicherInfo,
+} from '../services/speicher/persistenz'
 
 const { t } = useI18n()
 const sync = useSyncStore()
@@ -69,6 +74,30 @@ const zeilen = computed(() => {
     },
   ]
 })
+
+// Persistent storage (see `services/speicher/persistenz.ts`).
+const speicher = ref<SpeicherInfo | null>(null)
+const speicherLaeuft = ref(false)
+
+function megabyte(bytes: number | null): string {
+  return bytes === null ? '—' : (bytes / 1_048_576).toFixed(1)
+}
+
+async function speicherLaden(): Promise<void> {
+  speicher.value = await leseSpeicherInfo()
+}
+
+async function speicherAnfordern(): Promise<void> {
+  speicherLaeuft.value = true
+  try {
+    await fordereDauerhaftenSpeicher()
+    await speicherLaden()
+  } finally {
+    speicherLaeuft.value = false
+  }
+}
+
+onMounted(() => void speicherLaden())
 
 async function syncJetzt(): Promise<void> {
   await sync.syncNow(getApiBaseUrl(), () => jwtLesen())
@@ -146,6 +175,36 @@ async function zuruecksetzenBestaetigen(): Promise<void> {
       <div class="actions">
         <button type="button" :disabled="sync.triggering" @click="syncJetzt">
           {{ sync.triggering ? '…' : t('view.geraet.syncJetzt') }}
+        </button>
+      </div>
+    </div>
+
+    <h2>{{ t('view.geraet.speicher') }}</h2>
+    <div class="card">
+      <p v-if="speicher?.status === 'dauerhaft'" class="hint" data-testid="speicher-status">
+        {{ t('view.geraet.speicherDauerhaft') }}
+      </p>
+      <p
+        v-else-if="speicher?.status === 'fluechtig'"
+        class="hint hint-warn"
+        data-testid="speicher-status"
+      >
+        {{ t('view.geraet.speicherFluechtig') }}
+      </p>
+      <p v-else-if="speicher" class="hint" data-testid="speicher-status">
+        {{ t('view.geraet.speicherNichtUnterstuetzt') }}
+      </p>
+      <p v-if="speicher && speicher.belegt !== null" class="hint">
+        {{
+          t('view.geraet.speicherBelegt', {
+            belegt: megabyte(speicher.belegt),
+            quota: megabyte(speicher.quota),
+          })
+        }}
+      </p>
+      <div v-if="speicher?.status === 'fluechtig'" class="actions">
+        <button type="button" :disabled="speicherLaeuft" @click="speicherAnfordern">
+          {{ t('view.geraet.speicherAnfordern') }}
         </button>
       </div>
     </div>
