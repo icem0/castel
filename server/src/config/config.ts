@@ -64,8 +64,23 @@ const schema = z.object({
   BACKUP_MAX_FILE_BYTES: z.coerce.number().int().positive().default(524288000),
 
   // Rate-Limit
+  //
+  // Login ist der nur der anonymous Entry-Point, deshalb zwei independent
+  // Buckets: ein `RATE_LIMIT_LOGIN_MAX` pro Client-IP
+  // (stops a mass-lockout against the whole installation) AND a
+  // `RATE_LIMIT_LOGIN_ACCOUNT_MAX` pro Email/Account (stops a targeted
+  // brute force without ever locking the other users out). The old single
+  // global counter keyed on `req.ip` shared one bucket between every user of
+  // the installation, so 5 requests/minute locked out everyone.
   RATE_LIMIT_LOGIN_MAX: z.coerce.number().int().positive().default(5),
   RATE_LIMIT_LOGIN_WINDOW: z.string().default('1 minute'),
+  RATE_LIMIT_LOGIN_ACCOUNT_MAX: z.coerce.number().int().positive().default(5),
+  RATE_LIMIT_LOGIN_ACCOUNT_WINDOW: z.string().default('15 minutes'),
+  // Sync-Routes sind authenticated, but a valid JWT must not allow unbounded
+  // device rows or snapshot pulling. One worker tick costs
+  // about 6 requests, so 120/min per signed-in user leaves real use untouched.
+  RATE_LIMIT_SYNC_MAX: z.coerce.number().int().positive().default(120),
+  RATE_LIMIT_SYNC_WINDOW: z.string().default('1 minute'),
 
   // Agenten-Zugriff (API-Keys + MCP).
   // API_KEYS_ENABLED=false deaktiviert sowohl die Key-Verwaltung als auch
@@ -89,9 +104,15 @@ const schema = z.object({
 
   // OpenAPI/Swagger-UI unter /api/docs. Oeffentlich lesbar (keine Daten),
   // kann bei Bedarf abgeschaltet werden.
+  //
+  // the default is flipped to OFF. A public spec is the road
+  // map for every later attack (routes, schemas, rate-limit headers, error
+  // codes) and this is an internal warehouse app. Set
+  // API_DOCS_ENABLED=true in the .env when the agent API has to stay
+  // self-describing for external agents.
   API_DOCS_ENABLED: z
     .string()
-    .default('true')
+    .default('false')
     .transform((v) => v.toLowerCase() === 'true' || v === '1'),
 
   // DATANORM-Import (Hersteller-Kataloge).

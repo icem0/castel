@@ -6,7 +6,11 @@ import { RouterLink } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useUserStore } from '../stores/users'
 import { useRollenStore } from '../stores/rollen'
-import { MIN_PASSWORT_LAENGE, generiereEinmalpasswort } from '../auth/policy'
+import {
+  MIN_PASSWORT_LAENGE,
+  generiereEinmalpasswort,
+  pruefPasswortSteaengkeit,
+} from '../auth/policy'
 import { ROLLEN, type Rolle } from '../domain/rollen'
 import { useI18n } from 'vue-i18n'
 
@@ -70,8 +74,9 @@ async function anlegen(): Promise<void> {
     fehler.value = 'E-Mail und Passwort erforderlich.'
     return
   }
-  if (passwort.value.length < MIN_PASSWORT_LAENGE) {
-    fehler.value = `Passwort muss mindestens ${MIN_PASSWORT_LAENGE} Zeichen haben.`
+  const anlagePolicyFehler = pruefPasswortSteaengkeit(passwort.value, email.value)
+  if (anlagePolicyFehler !== null) {
+    fehler.value = anlagePolicyFehler
     return
   }
   laufend.value = true

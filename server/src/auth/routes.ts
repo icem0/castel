@@ -17,6 +17,7 @@ import {
   type JwtPayload,
 } from './jwt.js'
 import { refreshTokens } from '../db/schema.js'
+import { passwortLengthSchema, pruefPasswortSteaengkeit } from '../domain/passwort.js'
 import { ladeAktivenUserByEmail } from './middleware.js'
 import { loginRateLimit } from './rate-limit.js'
 import {
@@ -177,7 +178,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     // Ob es dann tatsaechlich uebersprungen wird, entscheidet der
     // mustChangePassword-Flag in der Handler-Logik unten.
     oldPassword: z.string(),
-    newPassword: z.string().min(8),
+    newPassword: passwortLengthSchema,
   })
   app.post<{ Body: z.infer<typeof changePwSchema> }>(
     '/api/auth/change-password',
@@ -203,6 +204,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         if (!ok) {
           return reply.code(401).send({ code: 'INVALID_CREDENTIALS', message: 'Altes Passwort falsch' })
         }
+      }
+      // A new password has to pass the same policy everywhere,
+      // so an exhausted user cannot keep the old weak one by "changing" it to
+      // `passwort123`.
+      const policyFehler = pruefPasswortSteaengkeit(parsed.data.newPassword, user.email)
+      if (policyFehler !== null) {
+        return reply.code(400).send({ code: 'PASSWORTPOLICY', message: policyFehler })
       }
       const newHash = await argon2.hash(parsed.data.newPassword)
       await db

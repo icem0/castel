@@ -146,7 +146,7 @@ describe('UserVerwaltungView — Rollen', () => {
     // E-Mail und Passwort fuellen.
     const texteingaben = wrapper.findAll('input[type="text"], input[type="email"]')
     await texteingaben[texteingaben.length - 1]?.setValue('neu@example.com')
-    await wrapper.find('input[type="password"]').setValue('geheim123')
+    await wrapper.find('input[type="password"]').setValue('geheim123456')
 
     // Checkboxen der Rollenwahl: erst Lagerist, dann Admin.
     const checkboxen = wrapper.findAll('input[type="checkbox"]')

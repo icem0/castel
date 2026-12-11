@@ -15,12 +15,15 @@ import { closeDb, getDb } from '../../db/client.js'
 import { geraete, syncErrorReports, users } from '../../db/schema.js'
 import { syncRoutes } from '../../sync/routes.js'
 import { adminRoutes } from '../../admin/routes.js'
+import { registerRateLimit } from '../../auth/rate-limit.js'
 
 const HAT_DB = process.env['CASTEL_TEST_DB'] === '1' && Boolean(process.env['DATABASE_URL'])
 
 const USER_ID = 'sync-error-report-test-user'
 const OTHER_USER_ID = 'sync-error-report-test-other-user'
-const DEVICE_ID = 'sync-error-report-test-device'
+// Device ids are UUIDs on the wire now, so the fixtures use
+// real ones as well (`z.string().uuid()` rejects a slug).
+const DEVICE_ID = '5d3e9b22-5c4c-4e5d-a8f1-3c4d5e6f7081'
 
 let app: FastifyInstance
 
@@ -94,6 +97,9 @@ describe.skipIf(!HAT_DB)('Sync-Fehler-Reports (Integration, echte Postgres)', ()
       instance.addHook('onRequest', async (req) => {
         ;(req as { authUser?: { sub: string } }).authUser = { sub: USER_ID }
       })
+      // The Sync-Routes now carry a per-user rate limit, which needs the
+      // @fastify/rate-limit plugin registered (it runs with `global: false`).
+      await registerRateLimit(instance)
       await syncRoutes(instance)
       await adminRoutes(instance)
     })
@@ -167,9 +173,18 @@ describe.skipIf(!HAT_DB)('Sync-Fehler-Reports (Integration, echte Postgres)', ()
   it('DELETE fuer ein unbekanntes Geraet liefert 404', async () => {
     const res = await app.inject({
       method: 'DELETE',
-      url: '/api/sync/sync-error-report?deviceId=gibt-es-nicht',
+      url: '/api/sync/sync-error-report?deviceId=5d3e9b22-5c4c-4e5d-a8f1-000000000000',
     })
     expect(res.statusCode).toBe(404)
+  })
+
+  it('DELETE with a free-text deviceId is rejected before any lookup', async () => {
+    const res = await app.inject({
+      method: 'DELETE',
+      url: '/api/sync/sync-error-report?deviceId=gibt-es-nicht',
+    })
+    expect(res.statusCode).toBe(400)
+    expect((res.json() as { code: string }).code).toBe('VALIDATION')
   })
 
   it('Reports eines fremden Users werden nicht geloescht', async () => {
