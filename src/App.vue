@@ -5,6 +5,10 @@ import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from './stores/settings'
 import { useStandortStore } from './stores/standort'
 import { useArtikelStore } from './stores/artikel'
+import { useScannerWedge } from './composables/useScannerWedge'
+import { findeArtikelZuCode } from './domain/scanner-wedge'
+import { scanFeedback } from './services/scanner/feedback'
+import { wedgeAktiv } from './services/scanner/einstellungen'
 import { useArtikelStandortMindestbestandStore } from './stores/artikelStandortMindestbestand'
 import { useHerstellerStore } from './stores/hersteller'
 import { useBuchungStore } from './stores/buchung'
@@ -61,6 +65,21 @@ const buchung = useBuchungStore()
 const projekt = useProjektStore()
 const audit = useAuditStore()
 const auth = useAuthStore()
+
+// Keyboard-wedge scanner on every page: a known code opens the booking
+// form of the item, an unknown one the scan view's "not found" dialog.
+useScannerWedge(
+  (code) => {
+    scanFeedback('scan')
+    const treffer = findeArtikelZuCode(artikel.artikel, code)
+    if (treffer) {
+      void router.push({ name: 'buchung-neu', query: { artikelId: treffer.id, from: 'scan' } })
+    } else {
+      void router.push({ name: 'scan', query: { code } })
+    }
+  },
+  () => auth.istAngemeldet && wedgeAktiv.value,
+)
 const sync = useSyncStore()
 const toast = useToastStore()
 // Public-Routen zeigen kein Header-Layout.

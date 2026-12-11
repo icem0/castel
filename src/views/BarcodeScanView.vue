@@ -9,15 +9,18 @@
 //     weitergereicht (route.query.barcode), damit der Folge-Scan den
 //     frisch angelegten Artikel findet.
 
-import { computed, nextTick, ref, onMounted, onBeforeUnmount } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { BarcodeDuplikatError, useArtikelStore } from '../stores/artikel'
 import { useBarcode } from '../composables/useBarcode'
 import ArtikelSucheSelect from '../components/ArtikelSucheSelect.vue'
+import { findeArtikelZuCode } from '../domain/scanner-wedge'
+import { scanFeedback } from '../services/scanner/feedback'
 
 const { t } = useI18n()
 const router = useRouter()
+const route = useRoute()
 const artikelStore = useArtikelStore()
 onMounted(() => artikelStore.start())
 
@@ -70,14 +73,14 @@ const ersetzterBarcode = computed(() => {
   return alt
 })
 
-async function codeVerarbeiten(code: string, _format: string): Promise<void> {
+async function codeVerarbeiten(code: string, format: string): Promise<void> {
   gefunden.value = code
+  // Camera scans confirm here; wedge scans were confirmed in App.vue.
+  if (format !== 'wedge' && format !== 'manual') scanFeedback('scan')
   // Artikel suchen — Reihenfolge: barcode (primär), bestellnummer (Legacy-
   // Workaround), id (manuell eingegebene UUID). Beim Match direkt in die
   // Buchungsmaske.
-  const artikel = artikelStore.artikel.find(
-    (a) => a.barcode === code || a.bestellnummer === code || a.id === code,
-  )
+  const artikel = findeArtikelZuCode(artikelStore.artikel, code)
   if (artikel) {
     void router.push({ name: 'buchung-neu', query: { artikelId: artikel.id, from: 'scan' } })
     return
@@ -181,7 +184,18 @@ function onKeydown(e: KeyboardEvent): void {
   dialogSchliessen()
 }
 
+// The global wedge scanner (App.vue) sends unknown codes here as
+// ?code=..., so the "code not found" dialog opens like for a camera scan.
+function codeAusQuery(): void {
+  const code = route.query.code
+  if (typeof code !== 'string' || code.trim() === '') return
+  void router.replace({ name: 'scan' })
+  void codeVerarbeiten(code.trim(), 'wedge')
+}
+watch(() => route.query.code, codeAusQuery)
+
 onMounted(async () => {
+  codeAusQuery()
   await new Promise((r) => setTimeout(r, 100))
   await kameraStarten()
   document.addEventListener('visibilitychange', onVisibilityChange)

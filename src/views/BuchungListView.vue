@@ -158,7 +158,7 @@ async function stornoAufheben(s: Buchung): Promise<void> {
         :items="artikelStore.artikel"
         :placeholder="t('view.buchung.filterArtikel')"
       />
-      <select v-model="typFilter">
+      <select v-model="typFilter" :aria-label="t('view.buchung.filterTyp')">
         <option value="">— Alle Typen —</option>
         <option value="einlagerung">{{ formatTyp('einlagerung') }}</option>
         <option value="entnahme">{{ formatTyp('entnahme') }}</option>

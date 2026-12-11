@@ -305,6 +305,7 @@ export default {
       be: 'The transaction overview: the complete booking journal with filters for item, location and time.',
       leer: 'No transactions yet.',
       filterArtikel: 'Filter items…',
+      filterTyp: 'Filter booking type',
       stornoAktion: 'Cancel',
       stornoAufhebenAktion: 'Undo cancellation',
       stornoFrage: 'Are you sure? The transaction will be cancelled and the stock adjusted.',
@@ -1375,6 +1376,12 @@ export default {
         'Note: the alarm only fires while castel is open. With the alarm switched off, vibration, flashing and the system notification stay off as well.',
     },
     geraet: {
+      scanner: 'Scanner',
+      scannerWedge: 'Recognise scanner input on every page',
+      scannerWedgeHint:
+        'For handheld scanners that type like a keyboard. A known code opens the booking for the item, an unknown one the scan dialog. In input fields the code goes into the field as before.',
+      scannerFeedback: 'Sound and vibration on scan and booking',
+      scannerFeedbackHint: 'Short confirmation so you do not have to look at the screen.',
       h1: 'Local storage (device)',
       intro:
         'castel keeps a complete working copy on this device. The server is the source — the local copy is rebuilt from it during sync.',

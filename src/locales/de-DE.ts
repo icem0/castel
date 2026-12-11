@@ -314,6 +314,7 @@ export default {
       be: 'Die Buchungsübersicht: das komplette Buchungsjournal mit Filtern für Artikel, Standort und Zeitraum.',
       leer: 'Noch keine Buchungen.',
       filterArtikel: 'Artikel filtern…',
+      filterTyp: 'Buchungstyp filtern',
       stornoAktion: 'Storno',
       stornoAufhebenAktion: 'Storno aufheben',
       stornoFrage: 'Sind Sie sicher? Die Buchung wird storniert und der Bestand angepasst.',
@@ -1405,6 +1406,12 @@ export default {
         'Hinweis: Der Alarm ertönt nur, solange castel geöffnet ist. Bei ausgeschaltetem Alarm bleiben auch Vibration, Blinken und System-Benachrichtigung aus.',
     },
     geraet: {
+      scanner: 'Scanner',
+      scannerWedge: 'Scanner-Eingabe auf jeder Seite erkennen',
+      scannerWedgeHint:
+        'Für Handscanner, die wie eine Tastatur tippen. Ein bekannter Code öffnet die Buchung des Artikels, ein unbekannter den Scan-Dialog. In Eingabefeldern landet der Code wie bisher im Feld.',
+      scannerFeedback: 'Ton und Vibration bei Scan und Buchung',
+      scannerFeedbackHint: 'Kurze Bestätigung, damit du nicht auf den Bildschirm schauen musst.',
       h1: 'Lokaler Speicher (Gerät)',
       intro:
         'castel hält auf diesem Gerät eine vollständige Arbeitskopie. Quelle ist der Server — die lokale Kopie wird beim Synchronisieren daraus neu aufgebaut.',
