@@ -31,6 +31,8 @@ const schema = z.object({
   GITHUB_REPO: z.string().default('icem0/castel'),
   GITHUB_BRANCH: z.string().default('main'),
   GITHUB_TOKEN: z.string().default(''),
+  // Shared volume with the updater service (scripts/castel-updater.sh).
+  UPDATE_SIGNAL_DIR: z.string().default('/var/lib/castel/update'),
   COOKIE_SECURE: z
     .union([z.literal('true'), z.literal('false')])
     .transform((v) => v === 'true')

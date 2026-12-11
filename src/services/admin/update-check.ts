@@ -36,3 +36,37 @@ export const UPDATE_BEFEHL = 'docker compose pull && docker compose up -d'
 export async function checkUpdate(): Promise<UpdateCheck> {
   return await apiFetch<UpdateCheck>('/api/update/check')
 }
+
+export type RunPhase = 'requested' | 'running' | 'done' | 'failed'
+
+export type RunState = {
+  id: string | null
+  phase: RunPhase
+  ok: boolean | null
+  step: string | null
+  message: string | null
+  startedAt: string | null
+  finishedAt: string | null
+  versionBefore: string | null
+  versionAfter: string | null
+  log: string | null
+}
+
+export type UpdaterStatus = {
+  /** The updater service on the server is running. */
+  online: boolean
+  lastSeen: string | null
+  state: RunState | null
+}
+
+/** Status of the updater service and of the last update run. */
+export async function fetchUpdaterStatus(): Promise<UpdaterStatus> {
+  return await apiFetch<UpdaterStatus>('/api/admin/update/status')
+}
+
+/** Asks the updater service to install the latest images. */
+export async function startUpdate(): Promise<{ requested: boolean; id: string }> {
+  return await apiFetch<{ requested: boolean; id: string }>('/api/admin/update/start', {
+    method: 'POST',
+  })
+}

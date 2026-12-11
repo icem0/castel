@@ -29,6 +29,17 @@ function zurueck(): void {
       <p class="hint">{{ t('view.update.hilfe.pruefenText') }}</p>
     </div>
 
+    <div class="card" data-test="update-hilfe-klick">
+      <h2>{{ t('view.update.hilfe.klickTitel') }}</h2>
+      <p class="hint">{{ t('view.update.hilfe.klickText') }}</p>
+      <pre>
+cd /srv/castel          # Projektordner mit docker-compose.yml und .env
+git pull                # bringt den Dienst "updater" und scripts/castel-updater.sh
+docker compose pull
+docker compose up -d</pre>
+      <p class="hint">{{ t('view.update.hilfe.klickSicherheit') }}</p>
+    </div>
+
     <div class="card">
       <h2>{{ t('view.update.hilfe.skriptTitel') }}</h2>
       <p class="hint">{{ t('view.update.hilfe.skriptText') }}</p>

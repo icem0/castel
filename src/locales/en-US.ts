@@ -1478,6 +1478,25 @@ export default {
       kopiert: 'Copied',
       imageBaut:
         'The image for this version is still being built on GitHub. Check again in a few minutes.',
+      jetzt: 'Update now',
+      frage: 'Install update {latest} now?',
+      frageDetail:
+        'The app is unavailable for about a minute. The database is kept; pending changes stay on the device and sync afterwards.',
+      jaInstallieren: 'Yes, install',
+      laeuft: 'Update running:',
+      fertig: 'Update installed. Reloading the page …',
+      lauffehler: 'Update failed: {grund}',
+      log: 'Show log',
+      updaterOffline:
+        'One-click updates need the update service on the server (one-time setup, see the guide below).',
+      schritt: {
+        wartet: 'waiting for the update service …',
+        pruefen: 'checking configuration …',
+        pull: 'downloading the new version …',
+        neustart: 'restarting containers …',
+        health: 'waiting for the app to respond …',
+        neustartPause: 'server is restarting …',
+      },
       offenePrs:
         'Not installable yet: these changes are open PRs and only become an update once merged into main.',
       aktuellVersion: 'You are already on the latest version.',
@@ -1488,10 +1507,15 @@ export default {
       hilfe: {
         h1: 'Update',
         untertitel:
-          'The app only shows whether a newer version exists. Updating happens on the server.',
+          'The app shows whether a newer version exists and installs it with one click once the update service is set up on the server.',
         pruefenTitel: 'Check for a new version',
         pruefenText:
-          'Admins see the installed and the latest version on GitHub in the version panel and under Settings → Development. The app does not start updates and accepts no update trigger.',
+          'Admins see the installed and the latest version on GitHub in the version panel and under Settings → Development. With the update service set up, “Update now” installs the new version; otherwise the command to copy is shown.',
+        klickTitel: 'Set up one-click updates (once)',
+        klickText:
+          'For “Update now” in the version panel, the stack needs the “updater” service from the current docker-compose.yml. Run this once in the project folder on the server; every later update is one click:',
+        klickSicherheit:
+          'Security: only the updater gets the Docker socket. It has no network and no port. The API only drops a request into a shared volume; only admins may do that and every start is in the audit log. The updater only updates api and pwa, the database is not touched.',
         skriptTitel: 'Update with the script',
         skriptText:
           'In the project folder on the server (next to docker-compose.yml). The script pulls git and images, restarts the stack, checks health and removes old images. The database is kept.',

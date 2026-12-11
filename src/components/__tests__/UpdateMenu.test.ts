@@ -10,14 +10,33 @@
 //   * der Fehler wird IMMER angezeigt (auch ohne Ergebnis)
 //   * ein Klick loest 'pruefen' aus und propagiert NICHT zum Dokument
 //     (sonst schliesst das Panel)
-//   * es gibt keinen Start-Button: das Update laeuft auf dem Server
+//   * ohne Update-Dienst gibt es keinen Start-Button, nur den Befehl
+//   * mit Update-Dienst: Start nur nach Bestaetigung, Fortschritt sichtbar
 
-import { describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from 'vue-i18n'
 import UpdateMenu from '../UpdateMenu.vue'
 import de from '../../locales/de-DE'
-import type { UpdateCheck } from '../../services/admin/update-check'
+import type { UpdateCheck, UpdaterStatus } from '../../services/admin/update-check'
+
+const api = vi.hoisted(() => ({
+  status: { online: false, lastSeen: null, state: null } as UpdaterStatus,
+  fetchUpdaterStatus: vi.fn(),
+  startUpdate: vi.fn(),
+}))
+
+vi.mock('../../services/admin/update-check', async (orig) => ({
+  ...(await orig<typeof import('../../services/admin/update-check')>()),
+  fetchUpdaterStatus: api.fetchUpdaterStatus,
+  startUpdate: api.startUpdate,
+}))
+
+beforeEach(() => {
+  api.status = { online: false, lastSeen: null, state: null }
+  api.fetchUpdaterStatus.mockReset().mockImplementation(async () => api.status)
+  api.startUpdate.mockReset()
+})
 
 const i18n = createI18n({
   legacy: false,
@@ -96,6 +115,67 @@ describe('UpdateMenu', () => {
     )
   })
 
+  it('startet das Update mit Update-Dienst erst nach Bestaetigung', async () => {
+    api.status = { online: true, lastSeen: '2026-12-11T10:00:00Z', state: null }
+    api.startUpdate.mockImplementation(async () => {
+      api.status = {
+        online: true,
+        lastSeen: null,
+        state: {
+          id: 'r1',
+          phase: 'running',
+          ok: null,
+          step: 'pull',
+          message: null,
+          startedAt: null,
+          finishedAt: null,
+          versionBefore: null,
+          versionAfter: null,
+          log: null,
+        },
+      }
+      return { requested: true, id: 'r1' }
+    })
+    const wrapper = mountMit({ check: check() })
+    await flushPromises()
+    expect(wrapper.find('[data-test="update-befehl"]').exists()).toBe(false)
+
+    await wrapper.get('[data-test="update-start"]').trigger('click')
+    expect(api.startUpdate).not.toHaveBeenCalled()
+    wrapper.get('[data-test="update-dialog"]')
+
+    await wrapper.get('[data-test="update-bestaetigen"]').trigger('click')
+    await flushPromises()
+    expect(api.startUpdate).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('[data-test="update-laeuft"]').text()).toContain('neue Version wird geladen')
+    expect(wrapper.find('[data-test="update-start"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('zeigt einen fehlgeschlagenen Lauf mit Grund und Protokoll', async () => {
+    api.status = {
+      online: true,
+      lastSeen: null,
+      state: {
+        id: 'r0',
+        phase: 'failed',
+        ok: false,
+        step: 'pruefen',
+        message: 'Konfiguration weicht ab',
+        startedAt: null,
+        finishedAt: null,
+        versionBefore: null,
+        versionAfter: null,
+        log: 'zeile 1',
+      },
+    }
+    const wrapper = mountMit({ check: check() })
+    await flushPromises()
+    expect(wrapper.get('[data-test="update-fehlgeschlagen"]').text()).toContain(
+      'Konfiguration weicht ab',
+    )
+  })
+
   it('kopiert den Update-Befehl in die Zwischenablage', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
@@ -124,8 +204,10 @@ describe('UpdateMenu', () => {
     expect(wrapper.text()).toContain('Facelifting')
   })
 
-  it('bietet keinen Start-Button und keinen Bestaetigungsdialog an', () => {
+  it('bietet ohne Update-Dienst keinen Start-Button an, nur den Befehl', async () => {
     const wrapper = mountMit({ check: check() })
+    await flushPromises()
+    wrapper.get('[data-test="update-updater-offline"]')
     expect(wrapper.find('[data-test="update-start"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="update-dialog"]').exists()).toBe(false)
     // Only "check" and "copy command" - nothing that starts an update.

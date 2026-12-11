@@ -77,6 +77,19 @@ server-side). `POST /api/update/start`, `POST /api/admin/update/request`,
 with Docker-socket access is gone. A route test covers 401/403/200 and the
 absence of the removed routes. No new findings.
 
+Route-recheck 2026-12-11 (v1.1.63): one-click update. New admin-only routes
+`GET /api/admin/update/status` and `POST /api/admin/update/start` (one run at a
+time, 2 min cooldown, `audit_log` entry before the request is written). The
+API still has no Docker socket: it only writes `request.json` (id + time) into
+the `update-signal` volume. The new `updater` service (`docker:29-cli`) is the
+only container with the socket; `network_mode: none`, no port, project folder
+mounted read-only, reads only a sanitised id from the request and runs a fixed
+`pull`/`up -d --no-deps` for api and pwa (db untouched), guarded by a config
+check against the running containers. Route tests cover 401/403, offline
+updater, lock, cooldown and the request content; a script test covers the
+sequence, the config guard and id sanitising. Areas B and I re-checked. No new
+findings.
+
 ## Regeln für Wiederholungsläufe
 
 1. Pro Bereich `git diff --name-only <SHA letzter Lauf>..HEAD` ermitteln; nur

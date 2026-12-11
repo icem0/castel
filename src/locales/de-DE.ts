@@ -1509,6 +1509,25 @@ export default {
       kopiert: 'Kopiert',
       imageBaut:
         'Das Image für diese Version wird auf GitHub noch gebaut. In ein paar Minuten erneut prüfen.',
+      jetzt: 'Jetzt aktualisieren',
+      frage: 'Update auf {latest} jetzt installieren?',
+      frageDetail:
+        'Die App ist dabei etwa eine Minute nicht erreichbar. Die Datenbank bleibt erhalten, offene Änderungen bleiben auf dem Gerät und werden danach synchronisiert.',
+      jaInstallieren: 'Ja, installieren',
+      laeuft: 'Update läuft:',
+      fertig: 'Update installiert. Die Seite wird neu geladen …',
+      lauffehler: 'Update fehlgeschlagen: {grund}',
+      log: 'Protokoll anzeigen',
+      updaterOffline:
+        'Für das Update per Klick fehlt noch der Update-Dienst auf dem Server (einmalig einrichten, siehe Anleitung unten).',
+      schritt: {
+        wartet: 'wartet auf den Update-Dienst …',
+        pruefen: 'Konfiguration wird geprüft …',
+        pull: 'neue Version wird geladen …',
+        neustart: 'Container werden neu gestartet …',
+        health: 'warte, bis die App wieder antwortet …',
+        neustartPause: 'Server startet neu …',
+      },
       offenePrs:
         'Noch nicht installierbar: diese Änderungen liegen als offene PRs vor und werden erst nach dem Merge in main zum Update.',
       aktuellVersion: 'Sie nutzen bereits die neueste Version.',
@@ -1519,10 +1538,15 @@ export default {
       hilfe: {
         h1: 'Update',
         untertitel:
-          'Die App zeigt nur, ob es eine neuere Version gibt. Aktualisiert wird auf dem Server.',
+          'Die App zeigt, ob es eine neuere Version gibt, und installiert sie per Klick, sobald der Update-Dienst auf dem Server eingerichtet ist.',
         pruefenTitel: 'Neue Version prüfen',
         pruefenText:
-          'Admins sehen im Versions-Panel und unter Einstellungen → Entwicklung die installierte und die neueste Version auf GitHub. Die App startet kein Update und nimmt keinen Update-Auslöser entgegen.',
+          'Admins sehen im Versions-Panel und unter Einstellungen → Entwicklung die installierte und die neueste Version auf GitHub. Mit eingerichtetem Update-Dienst installiert „Jetzt aktualisieren“ die neue Version, sonst steht dort der Befehl zum Kopieren.',
+        klickTitel: 'Update per Klick einrichten (einmalig)',
+        klickText:
+          'Damit „Jetzt aktualisieren“ im Versions-Panel funktioniert, braucht der Stack den Dienst „updater“ aus der aktuellen docker-compose.yml. Einmal im Projektordner auf dem Server ausführen, danach läuft jedes weitere Update per Klick:',
+        klickSicherheit:
+          'Sicherheit: Nur der Updater bekommt den Docker-Socket. Er hat kein Netzwerk und keinen Port. Die API legt nur eine Anforderung in ein gemeinsames Volume, nur Admins dürfen das, jeder Start steht im Audit-Log. Der Updater aktualisiert nur api und pwa, die Datenbank bleibt unberührt.',
         skriptTitel: 'Update mit dem Skript',
         skriptText:
           'Im Projektordner auf dem Server (neben docker-compose.yml). Das Skript zieht Git und Images, startet den Stack neu, prüft den Health-Check und räumt alte Images weg. Die Datenbank bleibt erhalten.',

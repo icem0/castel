@@ -28,6 +28,7 @@ import { backupRoutes } from './admin/backup-routes.js'
 import { starteBackupCron, stoppeBackupCron } from './admin/backup-cron.js'
 import { pgDumpMajor, serverVersionMajor } from './admin/backup.js'
 import { updateCheckRoutes } from './admin/update-check.js'
+import { updateRunnerRoutes } from './admin/update-runner.js'
 
 import { datanormRoutes } from './datanorm/routes.js'
 import { pruefeDatanormAblage } from './datanorm/import-service.js'
@@ -156,6 +157,7 @@ async function main() {
     await fotoRoutes(instance)
     await adminRoutes(instance)
     await updateCheckRoutes(instance)
+    await updateRunnerRoutes(instance)
   })
 
   // Backup-Routes in einem eigenen Block: sie brauchen ein eigenes
