@@ -20,7 +20,7 @@ import { getApiBaseUrl, ApiError, serverMeldung } from './auth/api'
 import { applyBrandingIcons, applyErscheinung, applyTheme } from './theme'
 import { brandingBildUrl } from './services/branding/branding'
 
-import { discardQuarantine, releaseQuarantine, zaehleAbweichungen } from './services/sync/worker'
+import { zaehleAbweichungen } from './services/sync/worker'
 import { istMobilLayout, MOBILE_LAYOUT_QUERY } from './services/layout'
 import { version, commit, branch, buildDate } from './version'
 import { checkUpdate, type UpdateCheck } from './services/admin/update-check'
@@ -31,6 +31,7 @@ import SyncDiagnostics from './components/SyncDiagnostics.vue'
 import MindestbestandGlocke from './views/components/MindestbestandGlocke.vue'
 import AppIcon from './components/AppIcon.vue'
 import OutboxAlterBanner from './components/OutboxAlterBanner.vue'
+import SyncQuarantaene from './components/SyncQuarantaene.vue'
 
 // Responsive Layout-Umschaltung: <html data-layout="mobile|desktop">.
 // CSS nutzt das, um Bottom-Nav, FAB und Mobile-spezifische Helfer zu zeigen/verbergen.
@@ -657,31 +658,6 @@ async function manuellSync(): Promise<void> {
   await ladeSyncDetail()
 }
 
-const quarantineBusy = ref<string | null>(null)
-
-async function quarantineFreigeben(outboxId: string): Promise<void> {
-  if (quarantineBusy.value) return
-  quarantineBusy.value = outboxId
-  try {
-    await releaseQuarantine(outboxId)
-    toast.show({ text: t('app.sync.freigegeben'), status: 'success' })
-  } finally {
-    quarantineBusy.value = null
-  }
-}
-
-async function quarantineVerwerfen(outboxId: string): Promise<void> {
-  if (quarantineBusy.value) return
-  if (!confirm(t('app.sync.verwerfenFrage'))) return
-  quarantineBusy.value = outboxId
-  try {
-    await discardQuarantine(outboxId)
-    toast.show({ text: t('app.sync.verworfen'), status: 'info' })
-  } finally {
-    quarantineBusy.value = null
-  }
-}
-
 const nichtGespeicherteBuchungen = computed(() =>
   buchung.buchungen.filter((b) => b.nichtGespeichert === true),
 )
@@ -1033,7 +1009,8 @@ function formatRelativ(iso: string | null): string {
           <span
             v-if="sync.status.pending > 0"
             class="sync-indicator-badge"
-            :title="`${sync.status.pending} ausstehend`"
+            :title="t('app.sync.ausstehend', { anzahl: sync.status.pending })"
+            :aria-label="t('app.sync.ausstehend', { anzahl: sync.status.pending })"
           >
             {{ sync.status.pending }}
           </span>
@@ -1341,34 +1318,7 @@ function formatRelativ(iso: string | null): string {
         </p>
       </div>
 
-      <div v-if="sync.status.quarantinedItems.length > 0" class="sync-quarantine-block">
-        <strong>{{ t('app.sync.quarantineTitel') }}</strong>
-        <p>{{ t('app.sync.quarantineHinweis') }}</p>
-        <ul class="sync-diag-list">
-          <li v-for="q in sync.status.quarantinedItems" :key="q.outboxId">
-            <code class="mono">{{ q.entity }}/{{ q.op }}</code>
-            <span class="muted">{{ q.payloadId.slice(0, 8) }}…</span>
-            <div class="wert-warn">{{ q.quarantineReason }}</div>
-            <div class="sync-quarantine-actions">
-              <button
-                type="button"
-                :disabled="quarantineBusy === q.outboxId"
-                @click="quarantineFreigeben(q.outboxId)"
-              >
-                {{ t('app.sync.erneutVersuchen') }}
-              </button>
-              <button
-                type="button"
-                class="danger"
-                :disabled="quarantineBusy === q.outboxId"
-                @click="quarantineVerwerfen(q.outboxId)"
-              >
-                {{ t('app.sync.verwerfen') }}
-              </button>
-            </div>
-          </li>
-        </ul>
-      </div>
+      <SyncQuarantaene :items="sync.status.quarantinedItems" />
 
       <!-- Fehleranalyse: Findings, alle Tabellen, ausstehende Ops, fehlende
            Datensätze. Immer sichtbar, per Button jederzeit neu berechenbar. -->
@@ -2008,42 +1958,6 @@ function formatRelativ(iso: string | null): string {
 .sync-diag-block strong {
   display: block;
   margin-bottom: 0.25rem;
-}
-.sync-quarantine-block {
-  margin-top: 0.6rem;
-  padding: 0.55rem 0.65rem;
-  background: rgba(245, 158, 11, 0.1);
-  border-left: 3px solid #f59e0b;
-  border-radius: 0.25rem;
-  font-size: 0.85rem;
-}
-.sync-quarantine-block > strong {
-  display: block;
-  margin-bottom: 0.2rem;
-}
-.sync-quarantine-block > p {
-  margin: 0 0 0.45rem;
-  color: var(--text-muted);
-  font-size: 0.78rem;
-}
-.sync-quarantine-actions {
-  display: flex;
-  gap: 0.4rem;
-  margin-top: 0.35rem;
-}
-.sync-quarantine-actions button {
-  padding: 0.25rem 0.55rem;
-  font-size: 0.78rem;
-  background: var(--bg-input);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  font-family: inherit;
-}
-.sync-quarantine-actions button.danger {
-  border-color: rgba(248, 113, 113, 0.6);
-  color: var(--danger);
 }
 .sync-diag-message {
   margin: 0.2rem 0 0.35rem;

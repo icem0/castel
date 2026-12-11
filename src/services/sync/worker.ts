@@ -3416,10 +3416,51 @@ export async function releaseQuarantine(outboxId: string): Promise<void> {
 
 /**
  * Verwirft ein quarantiniertes Outbox-Item endgültig. Es wird aus der
- * Outbox entfernt; die zugehörige Domain-Zeile bleibt unverändert.
+ * Outbox entfernt; die zugehörige Domain-Zeile bleibt in der Regel
+ * unverändert (der nächste Pull bringt den Server-Stand).
+ *
+ * Exception: a rejected booking (`buchung/create`) never reached the
+ * server. Its local row still carries `pendingSync` and would keep
+ * correcting the local stock forever. It is deleted together with the op,
+ * and for a transfer (`paarId`) the other half and its op as well, so the
+ * local stock matches the server again.
  */
 export async function discardQuarantine(outboxId: string): Promise<void> {
-  await getDb().outbox.delete(outboxId)
+  const db = getDb()
+  await db.transaction('rw', db.outbox, db.buchungen, async () => {
+    const e = await db.outbox.get(outboxId)
+    if (!e) return
+    await db.outbox.delete(outboxId)
+    if (e.entity !== 'buchung' || e.op !== 'create') return
+    let id: string | null = null
+    try {
+      id = payloadIdFor(e.entity, JSON.parse(e.payload) as unknown)
+    } catch {
+      return
+    }
+    const b = id ? await db.buchungen.get(id) : undefined
+    if (!b || b.pendingSync !== true) return
+    const weg = [b]
+    if (b.paarId) {
+      const partner = await db.buchungen.where('paarId').equals(b.paarId).toArray()
+      weg.push(...partner.filter((x) => x.id !== b.id && x.pendingSync === true))
+    }
+    const ids = new Set(weg.map((x) => x.id))
+    await db.buchungen.bulkDelete([...ids])
+    const ops = await db.outbox
+      .where('entity')
+      .equals('buchung')
+      .filter((o) => {
+        if (o.syncedAt !== null) return false
+        try {
+          return ids.has(payloadIdFor(o.entity, JSON.parse(o.payload) as unknown) ?? '')
+        } catch {
+          return false
+        }
+      })
+      .toArray()
+    await db.outbox.bulkDelete(ops.map((o) => o.id))
+  })
   updateStatus(await syncCountPatch())
 }
 

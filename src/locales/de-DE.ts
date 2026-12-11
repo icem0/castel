@@ -38,6 +38,39 @@ export default {
       quarantineTitel: 'Sync-Quarantäne',
       quarantineHinweis:
         'Diese Änderungen wurden vom Server dauerhaft abgelehnt. Erneut versuchen oder lokal verwerfen.',
+      ablehnung: {
+        details: 'Details',
+        buchungVerwerfenFrage:
+          'Buchung verwerfen? Sie wird auf diesem Gerät gelöscht und nie an den Server geschickt. Der Bestand entspricht danach wieder dem Server.',
+        text: {
+          NEGATIVE_BESTAND:
+            'Der Server hat die Buchung abgelehnt: Am Lager sind laut Server nur {bestand} vorhanden, gebucht werden sollten {menge}. Wahrscheinlich hat ein anderes Gerät inzwischen entnommen. Nach einem Zugang erneut senden oder die Buchung verwerfen.',
+          CONFLICT:
+            'Der Server hat eine neuere oder unvollständige Fassung. Entweder deine Änderung erneut senden oder die Fassung vom Server übernehmen.',
+          VALIDATION:
+            'Der Server hat die Änderung als ungültig oder nicht erlaubt abgelehnt. Erneut senden hilft meist nicht; im Zweifel verwerfen und neu erfassen.',
+          UNKNOWN_REFERENCE:
+            'Ein Artikel, Standort oder eine Kommission, auf die sich die Änderung bezieht, fehlt auf dem Server (z. B. inzwischen gelöscht).',
+          BEREITS_STORNIED:
+            'Die Buchung ist auf dem Server schon storniert. Dieser Storno kann verworfen werden.',
+          HAS_DEPENDENCIES:
+            'Löschen nicht möglich: Es hängen noch Buchungen oder Ereignisse daran. Stattdessen umbenennen oder archivieren.',
+          NICHT_LETZTE_BESTELLUNG: 'Nur die letzte Akku-Bestellung kann rückgängig gemacht werden.',
+          BARCODE_DUPLIKAT: 'Dieser Barcode gehört auf dem Server schon zu einem anderen Artikel.',
+          PROTECTED_STANDORT: 'Das Hauptlager kann weder gelöscht noch archiviert werden.',
+          GLEICHER_STANDORT: 'Quell- und Ziel-Standort der Umlagerung sind gleich.',
+          INVENTUR_FORBIDDEN: 'Diese Inventur-Buchung ist nicht erlaubt.',
+          UNBEKANNT: 'Der Server hat die Änderung mehrfach nicht angenommen.',
+        },
+        aktion: {
+          erneut: 'Erneut senden',
+          erneutNachZugang: 'Erneut senden',
+          meineErneut: 'Meine Änderung erneut senden',
+          verwerfen: 'Verwerfen',
+          buchungVerwerfen: 'Buchung verwerfen',
+          serverUebernehmen: 'Server-Fassung übernehmen',
+        },
+      },
       erneutVersuchen: 'Erneut versuchen',
       verwerfen: 'Verwerfen',
       verwerfenFrage:
