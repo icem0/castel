@@ -13,14 +13,23 @@
 # The content of request.json is not trusted: only a sanitised id is read.
 # The script runs a fixed sequence and never executes anything from the file.
 #
-# Sequence:
+# Sequence (aktion "update", the default):
 #   1. config check: the compose config seen here must match the running
 #      containers (same config hash, or at least the same JWT_SECRET and
 #      DATABASE_URL). Otherwise abort: the API could be recreated with
 #      missing secrets.
-#   2. docker compose pull <services>
-#   3. docker compose up -d --no-deps <services>
-#   4. wait until the api container is healthy
+#   2. keep the running images: tag them `<repo>:castel-vorher`
+#   3. docker compose pull <services>
+#   4. docker compose up -d --no-deps <services>
+#   5. wait until the api container is healthy
+#   If 4 or 5 fails, the kept images are tagged back and started again
+#   (automatic rollback). The API took a database backup before it wrote
+#   request.json; its file name is reported in status.json.
+#
+# Aktion "rollback" (admin button): tag the kept images back, restart,
+# wait for health. Database migrations only go forward: after a rollback
+# the older version runs on the newer schema (migrations are additive). If
+# that is not enough, restore the backup taken before the update.
 #
 # POSIX sh (busybox in docker:cli).
 
@@ -36,9 +45,15 @@ LOG_FILE="$SIGNAL_DIR/run.log"
 REQUEST="$SIGNAL_DIR/request.json"
 RUNNING="$SIGNAL_DIR/running.json"
 
+PREV_TAG="castel-vorher"
+PREV_LIST="$SIGNAL_DIR/previous.list"
+
 RUN_ID=""
 STARTED_AT=""
 VERSION_BEFORE=""
+AKTION="update"
+BACKUP=""
+ROLLED_BACK=false
 
 now_iso() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
@@ -59,8 +74,10 @@ write_status() {
   [ -f "$LOG_FILE" ] && _log="$(tail -n 60 "$LOG_FILE" | json_escape)"
   _finished="null"
   case "$1" in done | failed) _finished="\"$(now_iso)\"" ;; esac
+  _prev=false
+  previous_available && _prev=true
   cat >"$SIGNAL_DIR/status.json.tmp" <<EOF
-{"id":$(json_str "$RUN_ID"),"phase":"$1","ok":$2,"step":$(json_str "$3"),"message":$(json_str "$4"),"startedAt":$(json_str "$STARTED_AT"),"finishedAt":$_finished,"versionBefore":$(json_str "$VERSION_BEFORE"),"versionAfter":$(json_str "${5:-}"),"log":"$_log"}
+{"id":$(json_str "$RUN_ID"),"aktion":"$AKTION","phase":"$1","ok":$2,"step":$(json_str "$3"),"message":$(json_str "$4"),"startedAt":$(json_str "$STARTED_AT"),"finishedAt":$_finished,"versionBefore":$(json_str "$VERSION_BEFORE"),"versionAfter":$(json_str "${5:-}"),"backup":$(json_str "$BACKUP"),"rolledBack":$ROLLED_BACK,"previousAvailable":$_prev,"log":"$_log"}
 EOF
   mv -f "$SIGNAL_DIR/status.json.tmp" "$SIGNAL_DIR/status.json"
 }
@@ -87,6 +104,62 @@ git_commit_of() {
 fail() {
   log "FEHLER: $1"
   write_status failed false "$CURRENT_STEP" "$1"
+}
+
+# Repository part of an image reference (tag removed, registry port kept).
+repo_of() { printf '%s' "$1" | sed 's/:[^:/]*$//'; }
+
+# Keeps the images the services run on right now as <repo>:castel-vorher
+# and records "<service> <image-ref>" lines for the way back.
+keep_previous() {
+  : >"$PREV_LIST.tmp"
+  for svc in $SERVICES; do
+    _cid="$(container_of "$svc")"
+    [ -n "$_cid" ] || return 1
+    _ref="$(docker inspect -f '{{ .Config.Image }}' "$_cid" 2>>"$LOG_FILE")"
+    _id="$(docker inspect -f '{{ .Image }}' "$_cid" 2>>"$LOG_FILE")"
+    { [ -n "$_ref" ] && [ -n "$_id" ]; } || return 1
+    docker tag "$_id" "$(repo_of "$_ref"):$PREV_TAG" >>"$LOG_FILE" 2>&1 || return 1
+    printf '%s %s\n' "$svc" "$_ref" >>"$PREV_LIST.tmp"
+  done
+  mv -f "$PREV_LIST.tmp" "$PREV_LIST"
+}
+
+# True when a kept image exists for every service.
+previous_available() {
+  [ -s "$PREV_LIST" ] || return 1
+  while read -r _svc _ref; do
+    [ -n "$_ref" ] || continue
+    docker image inspect "$(repo_of "$_ref"):$PREV_TAG" >/dev/null 2>&1 || return 1
+  done <"$PREV_LIST"
+  return 0
+}
+
+# Tags the kept images back to the refs compose uses and restarts the
+# services. Compose starts the local image; nothing is pulled.
+restore_previous() {
+  previous_available || return 1
+  while read -r _svc _ref; do
+    [ -n "$_ref" ] || continue
+    docker tag "$(repo_of "$_ref"):$PREV_TAG" "$_ref" >>"$LOG_FILE" 2>&1 || return 1
+  done <"$PREV_LIST"
+  # shellcheck disable=SC2086
+  compose up -d --no-deps $SERVICES >>"$LOG_FILE" 2>&1 || return 1
+  wait_healthy
+}
+
+# After a failed update: back to the kept images.
+rollback_after() {
+  CURRENT_STEP="rollback"
+  log "$1 Stelle die vorherige Version wieder her."
+  write_status running null "$CURRENT_STEP" "Update fehlgeschlagen, vorherige Version wird wiederhergestellt"
+  if restore_previous; then
+    ROLLED_BACK=true
+    log "Vorherige Version läuft wieder."
+    write_status failed false "$CURRENT_STEP" "$1 Die vorherige Version läuft wieder." "$(git_commit_of api)"
+  else
+    fail "$1 Auch die Rückkehr zur vorherigen Version schlug fehl. Logs: docker compose logs api"
+  fi
 }
 
 # Value of an env var in the running container of a service.
@@ -148,35 +221,74 @@ wait_healthy() {
   return 1
 }
 
-run_update() {
+read_request() {
   RUN_ID="$(sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9-]\{1,64\}\)".*/\1/p' "$RUNNING" | head -n 1)"
+  AKTION="update"
+  grep -q '"aktion"[[:space:]]*:[[:space:]]*"rollback"' "$RUNNING" && AKTION="rollback"
+  BACKUP="$(sed -n 's/.*"backup"[[:space:]]*:[[:space:]]*"\(castel-backup-[A-Za-z0-9._-]\{1,80\}\.zip\)".*/\1/p' "$RUNNING" | head -n 1)"
+  ROLLED_BACK=false
+}
+
+run_update() {
   STARTED_AT="$(now_iso)"
   : >"$LOG_FILE"
   VERSION_BEFORE="$(git_commit_of api)"
   log "Update $RUN_ID gestartet (Projekt $PROJECT, Dienste: $SERVICES)"
+  [ -n "$BACKUP" ] && log "Sicherung vor dem Update: $BACKUP"
 
   CURRENT_STEP="pruefen"
   write_status running null "$CURRENT_STEP" "Konfiguration wird geprüft"
   if ! _msg="$(config_check)"; then fail "$_msg"; return; fi
 
+  CURRENT_STEP="sichern"
+  write_status running null "$CURRENT_STEP" "Aktuelle Version wird für die Rückkehr aufbewahrt"
+  if ! keep_previous; then fail "Die laufenden Images konnten nicht aufbewahrt werden. Update abgebrochen, nichts geändert."; return; fi
+
   CURRENT_STEP="pull"
   write_status running null "$CURRENT_STEP" "Neue Images werden geladen"
   # shellcheck disable=SC2086
-  if ! compose pull $SERVICES >>"$LOG_FILE" 2>&1; then fail "docker compose pull fehlgeschlagen"; return; fi
+  if ! compose pull $SERVICES >>"$LOG_FILE" 2>&1; then fail "docker compose pull fehlgeschlagen. Nichts geändert."; return; fi
 
   CURRENT_STEP="neustart"
   write_status running null "$CURRENT_STEP" "Container werden neu gestartet"
   # shellcheck disable=SC2086
-  if ! compose up -d --no-deps $SERVICES >>"$LOG_FILE" 2>&1; then fail "docker compose up fehlgeschlagen"; return; fi
+  if ! compose up -d --no-deps $SERVICES >>"$LOG_FILE" 2>&1; then rollback_after "docker compose up fehlgeschlagen."; return; fi
 
   CURRENT_STEP="health"
   write_status running null "$CURRENT_STEP" "Warte auf den Health-Check der API"
-  if ! wait_healthy; then fail "Die API ist nach ${HEALTH_TIMEOUT_SEC}s nicht healthy. Logs: docker compose logs api"; return; fi
+  if ! wait_healthy; then rollback_after "Die API war nach ${HEALTH_TIMEOUT_SEC}s nicht healthy."; return; fi
 
   _after="$(git_commit_of api)"
   log "Fertig: ${VERSION_BEFORE:-?} -> ${_after:-?}"
+  # Removes only untagged images; the kept <repo>:castel-vorher stays.
   docker image prune -f >>"$LOG_FILE" 2>&1 || true
   write_status done true "fertig" "Update installiert" "$_after"
+}
+
+run_rollback() {
+  STARTED_AT="$(now_iso)"
+  : >"$LOG_FILE"
+  VERSION_BEFORE="$(git_commit_of api)"
+  log "Rückkehr zur vorherigen Version $RUN_ID gestartet (Projekt $PROJECT)"
+
+  CURRENT_STEP="pruefen"
+  write_status running null "$CURRENT_STEP" "Konfiguration wird geprüft"
+  if ! _msg="$(config_check)"; then fail "$_msg"; return; fi
+  if ! previous_available; then fail "Es ist keine vorherige Version aufbewahrt."; return; fi
+
+  CURRENT_STEP="rollback"
+  write_status running null "$CURRENT_STEP" "Vorherige Version wird gestartet"
+  if ! restore_previous; then fail "Die vorherige Version startet nicht. Logs: docker compose logs api"; return; fi
+
+  ROLLED_BACK=true
+  # The kept images are in use now; drop the marker so the button goes away.
+  while read -r _svc _ref; do
+    [ -n "$_ref" ] && docker rmi "$(repo_of "$_ref"):$PREV_TAG" >>"$LOG_FILE" 2>&1
+  done <"$PREV_LIST"
+  rm -f "$PREV_LIST"
+  _after="$(git_commit_of api)"
+  log "Fertig: ${VERSION_BEFORE:-?} -> ${_after:-?}"
+  write_status done true "fertig" "Vorherige Version wiederhergestellt" "$_after"
 }
 
 mkdir -p "$SIGNAL_DIR"
@@ -196,7 +308,7 @@ echo "castel-updater: bereit (Projekt $PROJECT, Dienste: $SERVICES)"
 # A run that was interrupted (updater restarted) is reported as failed.
 if [ -f "$RUNNING" ]; then
   CURRENT_STEP="abgebrochen"
-  RUN_ID="$(sed -n 's/.*"id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9-]\{1,64\}\)".*/\1/p' "$RUNNING" | head -n 1)"
+  read_request
   fail "Der Updater wurde während des Updates neu gestartet."
   rm -f "$RUNNING"
 fi
@@ -205,7 +317,8 @@ while :; do
   heartbeat
   if [ -f "$REQUEST" ]; then
     mv -f "$REQUEST" "$RUNNING"
-    run_update
+    read_request
+    if [ "$AKTION" = "rollback" ]; then run_rollback; else run_update; fi
     rm -f "$RUNNING"
   fi
   sleep "$POLL_SEC"

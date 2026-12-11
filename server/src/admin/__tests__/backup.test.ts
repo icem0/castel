@@ -87,9 +87,15 @@ await mkdir(datanormDir, { recursive: true })
 process.env['FOTOS_DIR'] = fotosDir
 process.env['DATANORM_DIR'] = datanormDir
 
-const { baueBackupZip, backupStamp, dumpGroesseImZip, leseManifestAusZip, listeBackups, pruefeZipSignatur, restoreAusZip } = await import(
-  '../backup.js'
-)
+const {
+  baueBackupZip,
+  backupStamp,
+  dumpGroesseImZip,
+  leseManifestAusZip,
+  listeBackups,
+  pruefeZipSignatur,
+  restoreAusZip,
+} = await import('../backup.js')
 type PgDumpHandle = import('../backup.js').PgDumpHandle
 
 const MANIFEST = JSON.stringify({
@@ -306,9 +312,7 @@ describe('restoreAusZip', () => {
       'manifest.json': JSON.stringify({ schema: 'castel-backup-99' }),
       'dump.pgdump': Buffer.from('PGDMP-test'),
     })
-    await expect(restoreAusZip(zip, 'postgres://x/y')).rejects.toThrow(
-      /Unbekanntes Backup-Schema/,
-    )
+    await expect(restoreAusZip(zip, 'postgres://x/y')).rejects.toThrow(/Unbekanntes Backup-Schema/)
   })
 
   it('meldet einen fehlgeschlagenen pg_restore als Fehler (Exit 1)', async () => {

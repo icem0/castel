@@ -24,18 +24,21 @@ const api = vi.hoisted(() => ({
   status: { online: false, lastSeen: null, state: null } as UpdaterStatus,
   fetchUpdaterStatus: vi.fn(),
   startUpdate: vi.fn(),
+  rollbackUpdate: vi.fn(),
 }))
 
 vi.mock('../../services/admin/update-check', async (orig) => ({
   ...(await orig<typeof import('../../services/admin/update-check')>()),
   fetchUpdaterStatus: api.fetchUpdaterStatus,
   startUpdate: api.startUpdate,
+  rollbackUpdate: api.rollbackUpdate,
 }))
 
 beforeEach(() => {
   api.status = { online: false, lastSeen: null, state: null }
   api.fetchUpdaterStatus.mockReset().mockImplementation(async () => api.status)
   api.startUpdate.mockReset()
+  api.rollbackUpdate.mockReset()
 })
 
 const i18n = createI18n({
@@ -146,7 +149,7 @@ describe('UpdateMenu', () => {
 
     await wrapper.get('[data-test="update-bestaetigen"]').trigger('click')
     await flushPromises()
-    expect(api.startUpdate).toHaveBeenCalledTimes(1)
+    expect(api.startUpdate).toHaveBeenCalledWith({ ohneSicherung: false })
     expect(wrapper.get('[data-test="update-laeuft"]').text()).toContain('neue Version wird geladen')
     expect(wrapper.find('[data-test="update-start"]').exists()).toBe(false)
     wrapper.unmount()
@@ -174,6 +177,67 @@ describe('UpdateMenu', () => {
     expect(wrapper.get('[data-test="update-fehlgeschlagen"]').text()).toContain(
       'Konfiguration weicht ab',
     )
+  })
+
+  it('bietet nach gescheiterter Sicherung ein Update ohne Sicherung an', async () => {
+    api.status = {
+      online: true,
+      lastSeen: null,
+      state: {
+        id: 'r0',
+        phase: 'failed',
+        ok: false,
+        step: 'backup',
+        message: 'pg_dump fehlgeschlagen',
+        startedAt: null,
+        finishedAt: null,
+        versionBefore: null,
+        versionAfter: null,
+        log: null,
+      },
+    }
+    api.startUpdate.mockResolvedValue({ requested: true, id: 'r1' })
+    const wrapper = mountMit({ check: check() })
+    await flushPromises()
+    await wrapper.get('[data-test="update-ohne-sicherung"]').trigger('click')
+    await flushPromises()
+    expect(api.startUpdate).toHaveBeenCalledWith({ ohneSicherung: true })
+    wrapper.unmount()
+  })
+
+  it('meldet eine automatische Rueckkehr und bietet die Rueckkehr per Klick an', async () => {
+    api.status = {
+      online: true,
+      lastSeen: null,
+      state: {
+        id: 'r0',
+        phase: 'failed',
+        ok: false,
+        step: 'health',
+        message: 'API antwortet nicht',
+        startedAt: null,
+        finishedAt: null,
+        versionBefore: null,
+        versionAfter: null,
+        backup: 'castel-backup-2026-12-11.zip',
+        rolledBack: true,
+        previousAvailable: true,
+        log: null,
+      },
+    }
+    api.rollbackUpdate.mockResolvedValue({ requested: true, id: 'r2' })
+    const wrapper = mountMit({ check: check() })
+    await flushPromises()
+    wrapper.get('[data-test="update-zurueckgerollt"]')
+    expect(wrapper.get('[data-test="update-backup"]').text()).toContain(
+      'castel-backup-2026-12-11.zip',
+    )
+    await wrapper.get('[data-test="update-rueckkehr"]').trigger('click')
+    expect(api.rollbackUpdate).not.toHaveBeenCalled()
+    await wrapper.get('[data-test="update-rueckkehr-bestaetigen"]').trigger('click')
+    await flushPromises()
+    expect(api.rollbackUpdate).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
   })
 
   it('kopiert den Update-Befehl in die Zwischenablage', async () => {

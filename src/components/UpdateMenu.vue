@@ -24,6 +24,7 @@ import { useI18n } from 'vue-i18n'
 import {
   UPDATE_BEFEHL,
   fetchUpdaterStatus,
+  rollbackUpdate,
   startUpdate,
   type UpdateCheck,
   type UpdaterStatus,
@@ -50,6 +51,7 @@ const POLL_MAX_MS = 10 * 60_000
 const kopiert = ref(false)
 const updater = ref<UpdaterStatus | null>(null)
 const bestaetigen = ref(false)
+const rueckBestaetigen = ref(false)
 const startFehler = ref<string | null>(null)
 const eigenerLauf = ref<string | null>(null)
 const neustartPause = ref(false)
@@ -105,11 +107,33 @@ function poll(): void {
   }, POLL_MS)
 }
 
-async function updateStarten(): Promise<void> {
+/** The last run stopped at the pre-update backup: offer a run without it. */
+const sicherungFehlgeschlagen = computed(
+  () => lauf.value?.phase === 'failed' && lauf.value.step === 'backup',
+)
+const rueckkehrMoeglich = computed(
+  () => !!updater.value?.online && !laeuft.value && lauf.value?.previousAvailable === true,
+)
+
+async function rueckkehrStarten(): Promise<void> {
+  rueckBestaetigen.value = false
+  startFehler.value = null
+  try {
+    const res = await rollbackUpdate()
+    eigenerLauf.value = res.id
+    pollSeit = Date.now()
+    await statusLaden()
+    poll()
+  } catch (e) {
+    startFehler.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function updateStarten(ohneSicherung = false): Promise<void> {
   bestaetigen.value = false
   startFehler.value = null
   try {
-    const res = await startUpdate()
+    const res = await startUpdate({ ohneSicherung })
     eigenerLauf.value = res.id
     pollSeit = Date.now()
     await statusLaden()
@@ -121,6 +145,12 @@ async function updateStarten(): Promise<void> {
 
 function schrittText(step: string | null): string {
   switch (step) {
+    case 'backup':
+      return t('view.update.schritt.backup')
+    case 'sichern':
+      return t('view.update.schritt.sichern')
+    case 'rollback':
+      return t('view.update.schritt.rollback')
     case 'pruefen':
       return t('view.update.schritt.pruefen')
     case 'pull':
@@ -169,16 +199,58 @@ onBeforeUnmount(stopPoll)
       </p>
     </div>
     <p v-else-if="fertigEigen" class="hint hint-ok" data-test="update-fertig">
-      {{ t('view.update.fertig') }}
+      {{ lauf?.aktion === 'rollback' ? t('view.update.rueckkehrFertig') : t('view.update.fertig') }}
     </p>
     <div v-else-if="lauf?.phase === 'failed'" class="lauf" data-test="update-fehlgeschlagen">
       <p class="wert-fehler">{{ t('view.update.lauffehler', { grund: lauf.message ?? '?' }) }}</p>
+      <p v-if="lauf.rolledBack" class="hint hint-ok" data-test="update-zurueckgerollt">
+        {{ t('view.update.zurueckgerollt') }}
+      </p>
+      <div v-if="sicherungFehlgeschlagen && updater?.online" class="actions">
+        <button type="button" data-test="update-ohne-sicherung" @click.stop="updateStarten(true)">
+          {{ t('view.update.ohneSicherung') }}
+        </button>
+      </div>
       <details v-if="lauf.log">
         <summary>{{ t('view.update.log') }}</summary>
         <pre>{{ lauf.log }}</pre>
       </details>
     </div>
     <p v-if="startFehler" class="wert-fehler" data-test="update-start-fehler">{{ startFehler }}</p>
+    <p v-if="lauf?.backup && !laeuft" class="hint" data-test="update-backup">
+      {{ t('view.update.backupHinweis', { datei: lauf.backup }) }}
+    </p>
+
+    <!-- Back to the previous version (kept by the updater). -->
+    <div v-if="rueckkehrMoeglich && !rueckBestaetigen" class="actions">
+      <button type="button" data-test="update-rueckkehr" @click.stop="rueckBestaetigen = true">
+        {{ t('view.update.rueckkehr') }}
+      </button>
+    </div>
+    <div
+      v-if="rueckBestaetigen"
+      class="confirm"
+      role="alertdialog"
+      data-test="update-rueckkehr-dialog"
+    >
+      <p>
+        <strong>{{ t('view.update.rueckkehrFrage') }}</strong>
+      </p>
+      <p class="hint">{{ t('view.update.rueckkehrDetail') }}</p>
+      <div class="actions">
+        <button
+          type="button"
+          class="primary"
+          data-test="update-rueckkehr-bestaetigen"
+          @click.stop="rueckkehrStarten"
+        >
+          {{ t('view.update.rueckkehrJa') }}
+        </button>
+        <button type="button" @click.stop="rueckBestaetigen = false">
+          {{ t('view.common.abbrechen') }}
+        </button>
+      </div>
+    </div>
 
     <template v-if="props.check">
       <p class="hint" data-test="update-versionen">
@@ -226,7 +298,7 @@ onBeforeUnmount(stopPoll)
                 type="button"
                 class="primary"
                 data-test="update-bestaetigen"
-                @click.stop="updateStarten"
+                @click.stop="updateStarten()"
               >
                 {{ t('view.update.jaInstallieren') }}
               </button>

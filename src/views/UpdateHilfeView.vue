@@ -37,6 +37,7 @@ cd /srv/castel          # Projektordner mit docker-compose.yml und .env
 git pull                # bringt den Dienst "updater" und scripts/castel-updater.sh
 docker compose pull
 docker compose up -d</pre>
+      <p class="hint">{{ t('view.update.hilfe.klickRueckkehr') }}</p>
       <p class="hint">{{ t('view.update.hilfe.klickSicherheit') }}</p>
     </div>
 

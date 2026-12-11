@@ -41,6 +41,8 @@ export type RunPhase = 'requested' | 'running' | 'done' | 'failed'
 
 export type RunState = {
   id: string | null
+  /** "rollback" = back to the previous version (admin button). */
+  aktion?: 'update' | 'rollback'
   phase: RunPhase
   ok: boolean | null
   step: string | null
@@ -49,6 +51,12 @@ export type RunState = {
   finishedAt: string | null
   versionBefore: string | null
   versionAfter: string | null
+  /** Backup file taken before the update (Backup & Restore list). */
+  backup?: string | null
+  /** The updater went back to the previous version after a failure. */
+  rolledBack?: boolean
+  /** The previous version is kept on the server: a rollback is possible. */
+  previousAvailable?: boolean
   log: string | null
 }
 
@@ -64,9 +72,22 @@ export async function fetchUpdaterStatus(): Promise<UpdaterStatus> {
   return await apiFetch<UpdaterStatus>('/api/admin/update/status')
 }
 
-/** Asks the updater service to install the latest images. */
-export async function startUpdate(): Promise<{ requested: boolean; id: string }> {
+/**
+ * Asks the updater service to install the latest images. The server backs
+ * up the database first unless `ohneSicherung` is set.
+ */
+export async function startUpdate(
+  opts: { ohneSicherung?: boolean } = {},
+): Promise<{ requested: boolean; id: string }> {
   return await apiFetch<{ requested: boolean; id: string }>('/api/admin/update/start', {
+    method: 'POST',
+    body: JSON.stringify({ ohneSicherung: opts.ohneSicherung === true }),
+  })
+}
+
+/** Asks the updater service to start the previous version again. */
+export async function rollbackUpdate(): Promise<{ requested: boolean; id: string }> {
+  return await apiFetch<{ requested: boolean; id: string }>('/api/admin/update/rollback', {
     method: 'POST',
   })
 }

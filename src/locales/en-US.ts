@@ -1559,16 +1559,28 @@ export default {
       jetzt: 'Update now',
       frage: 'Install update {latest} now?',
       frageDetail:
-        'The app is unavailable for about a minute. The database is kept; pending changes stay on the device and sync afterwards.',
+        'The database is backed up first. The app is unavailable for about a minute. If the new version does not start, the server returns to the current one automatically. Pending changes stay on the device and sync afterwards.',
       jaInstallieren: 'Yes, install',
       laeuft: 'Update running:',
       fertig: 'Update installed. Reloading the page …',
       lauffehler: 'Update failed: {grund}',
+      zurueckgerollt: 'The previous version is running again, nothing was lost.',
+      ohneSicherung: 'Update without backup',
+      backupHinweis: 'Backup before the update: {datei} (see Backup & Restore).',
+      rueckkehr: 'Back to the previous version',
+      rueckkehrFrage: 'Go back to the previous version?',
+      rueckkehrDetail:
+        'The server starts the version that ran before the last update. The database stays as it is. If that is not enough, restore the backup taken before the update under Backup & Restore.',
+      rueckkehrJa: 'Yes, go back',
+      rueckkehrFertig: 'Previous version restored. Reloading …',
       log: 'Show log',
       updaterOffline:
         'One-click updates need the update service on the server (one-time setup, see the guide below).',
       schritt: {
         wartet: 'waiting for the update service …',
+        backup: 'backing up the database …',
+        sichern: 'keeping the current version …',
+        rollback: 'starting the previous version …',
         pruefen: 'checking configuration …',
         pull: 'downloading the new version …',
         neustart: 'restarting containers …',
@@ -1592,6 +1604,8 @@ export default {
         klickTitel: 'Set up one-click updates (once)',
         klickText:
           'For “Update now” in the version panel, the stack needs the “updater” service from the current docker-compose.yml. Run this once in the project folder on the server; every later update is one click:',
+        klickRueckkehr:
+          'Before every update the server backs up the database (see Backup & Restore) and keeps the running version. If the new version does not start, it returns to the old one by itself. "Back to the previous version" does the same on demand; the database is left unchanged.',
         klickSicherheit:
           'Security: only the updater gets the Docker socket. It has no network and no port. The API only drops a request into a shared volume; only admins may do that and every start is in the audit log. The updater only updates api and pwa, the database is not touched.',
         skriptTitel: 'Update with the script',

@@ -1594,16 +1594,28 @@ export default {
       jetzt: 'Jetzt aktualisieren',
       frage: 'Update auf {latest} jetzt installieren?',
       frageDetail:
-        'Die App ist dabei etwa eine Minute nicht erreichbar. Die Datenbank bleibt erhalten, offene Änderungen bleiben auf dem Gerät und werden danach synchronisiert.',
+        'Vorher wird die Datenbank gesichert. Die App ist dabei etwa eine Minute nicht erreichbar. Startet die neue Version nicht, kehrt der Server automatisch zur bisherigen zurück. Offene Änderungen bleiben auf dem Gerät und werden danach synchronisiert.',
       jaInstallieren: 'Ja, installieren',
       laeuft: 'Update läuft:',
       fertig: 'Update installiert. Die Seite wird neu geladen …',
       lauffehler: 'Update fehlgeschlagen: {grund}',
+      zurueckgerollt: 'Die bisherige Version läuft wieder, es wurde nichts verloren.',
+      ohneSicherung: 'Ohne Sicherung aktualisieren',
+      backupHinweis: 'Sicherung vor dem Update: {datei} (unter Backup & Restore).',
+      rueckkehr: 'Zur vorherigen Version zurück',
+      rueckkehrFrage: 'Zur vorherigen Version zurückkehren?',
+      rueckkehrDetail:
+        'Der Server startet die Version, die vor dem letzten Update lief. Die Datenbank bleibt, wie sie ist. Reicht das nicht, die Sicherung vor dem Update unter Backup & Restore einspielen.',
+      rueckkehrJa: 'Ja, zurückkehren',
+      rueckkehrFertig: 'Vorherige Version wiederhergestellt. Die Seite wird neu geladen …',
       log: 'Protokoll anzeigen',
       updaterOffline:
         'Für das Update per Klick fehlt noch der Update-Dienst auf dem Server (einmalig einrichten, siehe Anleitung unten).',
       schritt: {
         wartet: 'wartet auf den Update-Dienst …',
+        backup: 'Datenbank wird gesichert …',
+        sichern: 'aktuelle Version wird aufbewahrt …',
+        rollback: 'vorherige Version wird gestartet …',
         pruefen: 'Konfiguration wird geprüft …',
         pull: 'neue Version wird geladen …',
         neustart: 'Container werden neu gestartet …',
@@ -1627,6 +1639,8 @@ export default {
         klickTitel: 'Update per Klick einrichten (einmalig)',
         klickText:
           'Damit „Jetzt aktualisieren“ im Versions-Panel funktioniert, braucht der Stack den Dienst „updater“ aus der aktuellen docker-compose.yml. Einmal im Projektordner auf dem Server ausführen, danach läuft jedes weitere Update per Klick:',
+        klickRueckkehr:
+          'Vor jedem Update sichert der Server die Datenbank (zu finden unter Backup & Restore) und hebt die laufende Version auf. Startet die neue Version nicht, kehrt er von selbst zurück. Über „Zur vorherigen Version zurück“ geht das auch per Klick; die Datenbank bleibt dabei unverändert.',
         klickSicherheit:
           'Sicherheit: Nur der Updater bekommt den Docker-Socket. Er hat kein Netzwerk und keinen Port. Die API legt nur eine Anforderung in ein gemeinsames Volume, nur Admins dürfen das, jeder Start steht im Audit-Log. Der Updater aktualisiert nur api und pwa, die Datenbank bleibt unberührt.',
         skriptTitel: 'Update mit dem Skript',
