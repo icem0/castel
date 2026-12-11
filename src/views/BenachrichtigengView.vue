@@ -10,8 +10,11 @@
 import { useI18n } from 'vue-i18n'
 import MindestbestandBenachrichtigungen from './components/MindestbestandBenachrichtigungen.vue'
 import InfoHint from '../components/InfoHint.vue'
+import MindestbestandMail from './components/MindestbestandMail.vue'
+import { useAuthStore } from '../stores/auth'
 
 const { t } = useI18n()
+const auth = useAuthStore()
 </script>
 
 <template>
@@ -25,6 +28,11 @@ const { t } = useI18n()
          minimum-stock alarms and enable the signal itself. -->
     <div class="card">
       <MindestbestandBenachrichtigungen />
+    </div>
+
+    <!-- Mails go to admins or chosen addresses; only admins configure them. -->
+    <div v-if="auth.istAdmin" class="card">
+      <MindestbestandMail />
     </div>
   </section>
 </template>

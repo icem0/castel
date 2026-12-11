@@ -591,6 +591,26 @@ export default {
     benach: {
       h1: 'Notification Settings',
       be: 'The minimum-stock alarm of this device: signal on/off, sound, volume, repetition and test. Every role may follow its alarms.',
+      mail: {
+        titel: 'Email on minimum stock',
+        nichtEingerichtet:
+          'Sending mail is not set up on the server yet. Set MAIL_ENABLED=true plus MAIL_SMTP_HOST, MAIL_SMTP_USER, MAIL_SMTP_PASS and MAIL_FROM in .env and restart the stack.',
+        smtp: 'Sending via {host}:{port} as {absender}.',
+        modus: 'When',
+        modusAus: 'No mails',
+        modusSofort: 'Immediately on every shortfall',
+        modusTaeglich: 'One daily summary (from {stunde}:00)',
+        empfaenger: 'Recipients',
+        empfaengerPlatzhalter: 'one address per line',
+        empfaengerHinweis: 'Empty = all active admins. Mails currently go to: {an}',
+        ungueltig: 'Not a valid address: {liste}',
+        speichern: 'Save',
+        test: 'Send test mail',
+        gespeichert: 'Saved.',
+        testGesendet: 'Test mail sent to {an}.',
+        letzterOk: 'Last send: {zeit}, succeeded.',
+        letzterFehler: 'Last send: {zeit}, failed: {fehler}',
+      },
     },
     general: {
       h1: 'General',

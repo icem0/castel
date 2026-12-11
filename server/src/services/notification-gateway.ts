@@ -8,13 +8,11 @@
 // Schnittstelle für weitere Kanäle (z. B. tägliche Sammel-Mail an
 // Admins), die OHNE Schema-Bruch nachgerüstet werden sollen.
 //
-// Status: nur Skeleton. Die `SmtpNotificationGateway`-Implementierung
-// ist als `throw new Error('not implemented')` ausgelegt, damit die
-// Schnittstelle dokumentiert und testbar ist, ohne jetzt schon
-// `nodemailer` zu installieren. Die `LogNotificationGateway` ist die
-// aktive Default-Implementierung — sie schreibt Events nur ins pino-Log.
+// Implementations: `LogNotificationGateway` (default, pino log only) and
+// `SmtpMailGateway` in services/mail.ts (MAIL_ENABLED=true with SMTP host).
 
 import type { FastifyBaseLogger } from 'fastify'
+import { SmtpMailGateway } from './mail.js'
 
 /**
  * Reduzierte Form eines Mindestbestand-Ereignisses, wie sie an externe
@@ -77,48 +75,29 @@ export class LogNotificationGateway implements NotificationGateway {
   }
 }
 
-/**
- * Skeleton für den späteren SMTP-Versand. Wirft aktuell — die
- * Implementierung wird in einem eigenen Schritt nachgerüstet, sobald
- * `MAIL_ENABLED=true` gesetzt und `nodemailer` als Dependency
- * aufgenommen ist. Bis dahin dient der Stub nur dazu, die Schnittstelle
- * zu fixieren und Tests zu ermöglichen.
- */
-export class SmtpNotificationGateway implements NotificationGateway {
-  readonly name = 'smtp'
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  constructor(_opts: SmtpGatewayOptions) {
-    // bewusst leer — Implementierung folgt.
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  async dispatchMindestbestandEvent(_event: MindestbestandEvent): Promise<void> {
-    throw new Error('SmtpNotificationGateway ist noch nicht implementiert')
-  }
-}
-
 export interface SmtpGatewayOptions {
   host: string
   port: number
   user: string
   pass: string
   from: string
-  /** Cron-taugliche Stunde (0–23), zu der die Tages-Sammel-Mail gebaut wird. */
+  /** Hour (0–23) at which the daily digest is sent. */
   dailyDigestHour: number
 }
 
 /**
  * Factory: wählt anhand der Mail-Config die passende Implementierung.
- * Default: LogNotificationGateway. Wird von `index.ts` einmal beim
- * Boot aufgerufen und das Resultat an den Resolver durchgereicht.
+ * Default: LogNotificationGateway. Mit `MAIL_ENABLED=true` und gesetztem
+ * SMTP-Host verschickt `SmtpMailGateway` (services/mail.ts) Mails; ob
+ * sofort oder als Tages-Sammelmail, entscheidet die Admin-Einstellung.
  */
 export function buildNotificationGateway(opts: {
   mailEnabled: boolean
   smtp: SmtpGatewayOptions
   logger: Pick<FastifyBaseLogger, 'info' | 'warn' | 'error'>
 }): NotificationGateway {
-  if (opts.mailEnabled) {
-    return new SmtpNotificationGateway(opts.smtp)
+  if (opts.mailEnabled && opts.smtp.host !== '') {
+    return new SmtpMailGateway(opts.logger)
   }
   return new LogNotificationGateway(opts.logger)
 }
