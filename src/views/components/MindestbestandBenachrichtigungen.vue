@@ -219,7 +219,7 @@ async function permissionAnfordern(): Promise<void> {
 }
 .alarm-aktionen button:hover:not(:disabled) {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .alarm-aktionen button:disabled {
   opacity: 0.5;
@@ -250,7 +250,7 @@ async function permissionAnfordern(): Promise<void> {
 .link-btn {
   background: none;
   border: none;
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
   font-size: inherit;
   padding: 0 0 0 0.35rem;

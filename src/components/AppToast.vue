@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import AppIcon from './AppIcon.vue'
 import { useToastStore } from '../stores/toast'
 
 const { t } = useI18n()
 const toast = useToastStore()
 
 const icons: Record<string, string> = {
-  info: 'ℹ',
-  success: '✓',
-  warning: '!',
-  error: '×',
+  info: 'info',
+  success: 'erfolg',
+  warning: 'warnung',
+  error: 'fehler',
 }
 </script>
 
@@ -23,7 +24,9 @@ const icons: Record<string, string> = {
         :class="`toast-${eintrag.status}`"
         :role="eintrag.status === 'error' ? 'alert' : 'status'"
       >
-        <span class="toast-icon" aria-hidden="true">{{ icons[eintrag.status] }}</span>
+        <span class="toast-icon" aria-hidden="true"
+          ><AppIcon :name="icons[eintrag.status] ?? 'info'"
+        /></span>
         <span class="toast-text">{{ eintrag.text }}</span>
         <button
           type="button"
@@ -31,7 +34,7 @@ const icons: Record<string, string> = {
           :aria-label="t('app.toast.schliessen')"
           @click="toast.dismiss(eintrag.id)"
         >
-          ×
+          <AppIcon name="close" />
         </button>
       </div>
     </div>
@@ -86,10 +89,8 @@ const icons: Record<string, string> = {
   flex: 0 0 1.4rem;
   width: 1.4rem;
   height: 1.4rem;
-  border-radius: 50%;
-  font-weight: 700;
-  line-height: 1;
-  background: var(--bg-input);
+  --icon-trail: 0;
+  --icon-size: 1.3rem;
 }
 
 .toast-success .toast-icon {
@@ -102,7 +103,7 @@ const icons: Record<string, string> = {
   color: var(--danger);
 }
 .toast-info .toast-icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .toast-text {
@@ -111,6 +112,7 @@ const icons: Record<string, string> = {
 }
 
 .toast-close {
+  --icon-trail: 0;
   flex: 0 0 auto;
   background: transparent;
   border: none;

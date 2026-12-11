@@ -368,7 +368,7 @@ console.log('[onboarding] OnboardingTutorial rendert. props.offen =', props.offe
 }
 .onb-steps li.aktiv .onb-step-nr {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 .onb-step-text {
@@ -425,7 +425,7 @@ console.log('[onboarding] OnboardingTutorial rendert. props.offen =', props.offe
 }
 .onb-foot button.primary {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 .onb-foot button.primary:hover:not(:disabled) {
@@ -447,7 +447,7 @@ console.log('[onboarding] OnboardingTutorial rendert. props.offen =', props.offe
 .onb-mehr {
   background: transparent;
   border: none;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 0.85rem;
   cursor: pointer;
   padding: 0.2rem 0;
