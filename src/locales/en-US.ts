@@ -19,6 +19,12 @@ export default {
       groupAnalyse: 'Analysis',
       groupTools: 'Tools',
     },
+    outboxAlter: {
+      text: 'Some changes have been waiting {seit} to be sent to the server.',
+      stunden: '{anzahl} hours',
+      tage: '{anzahl} days',
+      link: 'Check now',
+    },
     sync: {
       bannerTitel: 'Synchronization',
       nichtGespeichert: '{anzahl} booking(s) not saved on the server',
@@ -1334,6 +1340,14 @@ export default {
       keineAusstehend: 'Every change is in sync with the server.',
       quarantaene: '{anzahl} outbox entry/entries are disabled and need an explicit decision.',
       syncJetzt: 'Sync now',
+      speicher: 'Storage on this device',
+      speicherDauerhaft:
+        'The browser keeps the local database persistently. It will not delete it on its own when storage runs low.',
+      speicherFluechtig:
+        'The browser may delete the local database when storage runs low. Changes not yet sent would be lost.',
+      speicherNichtUnterstuetzt: 'This browser does not report whether storage is persistent.',
+      speicherBelegt: 'Used: {belegt} MB of {quota} MB.',
+      speicherAnfordern: 'Request persistent storage',
       zuruecksetzen: 'Reset local database',
       zuruecksetzenHint:
         'Deletes the whole working copy on this device and pulls a fresh one from the server. Helps when the sync cannot converge — e.g. after bookings were deleted on the server (ghost transactions) or when the local database is corrupt.',

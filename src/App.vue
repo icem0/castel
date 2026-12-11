@@ -30,6 +30,7 @@ import AppToast from './components/AppToast.vue'
 import SyncDiagnostics from './components/SyncDiagnostics.vue'
 import MindestbestandGlocke from './views/components/MindestbestandGlocke.vue'
 import AppIcon from './components/AppIcon.vue'
+import OutboxAlterBanner from './components/OutboxAlterBanner.vue'
 
 // Responsive Layout-Umschaltung: <html data-layout="mobile|desktop">.
 // CSS nutzt das, um Bottom-Nav, FAB und Mobile-spezifische Helfer zu zeigen/verbergen.
@@ -944,6 +945,7 @@ function formatRelativ(iso: string | null): string {
         {{ t('app.sync.details') }}
       </button>
     </div>
+    <OutboxAlterBanner />
     <header class="app-header">
       <div class="brand">
         <img :src="brandLogo" alt="" class="brand-logo" width="32" height="32" />

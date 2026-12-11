@@ -12,6 +12,7 @@ import {
   triggerSyncNow,
   type SyncStatus,
 } from '../services/sync/worker'
+import { fordereDauerhaftenSpeicherEinmal } from '../services/speicher/persistenz'
 
 export const useSyncStore = defineStore('sync', () => {
   const status = ref<SyncStatus>(getSyncStatus())
@@ -30,6 +31,8 @@ export const useSyncStore = defineStore('sync', () => {
     onAuthRevoked?: () => void
   }): void {
     bind()
+    // Keep IndexedDB (and with it the outbox) from being evicted.
+    fordereDauerhaftenSpeicherEinmal()
     startSyncWorker(opts)
   }
 
