@@ -1,23 +1,33 @@
 <script setup lang="ts">
 // UpdateMenu: der Update-Block im Versions-Panel (nur fuer Admins).
 //
-// WICHTIG — zwei Regeln, die den Bug "Klick auf Pruefen passiert nichts"
-// verhindert:
-//   1. Der Pruef-Button bleibt IMMER sichtbar. Er wird weder durch einen
-//      Lade-Hinweis ersetzt noch in einen anderen Block verschoben — der
-//      Admin kann immer neu pruefen.
-//   2. Der Fehler wird IMMER angezeigt, auch wenn kein Ergebnis vorliegt.
-//      Ein fehlgeschlagener Check liefert `current` + `error`; beides wird
-//      gerendert, damit der Admin sieht, was installiert ist und WARUM der
-//      Vergleich nicht klappte.
+// Zeigt installierte und neueste Version (GET /api/update/check) und
+// installiert ein Update per Klick, wenn der Update-Dienst (`updater` in
+// docker-compose.yml) laeuft. Die API selbst fasst Docker nicht an: sie legt
+// nur eine Anforderung ab, der Updater fuehrt sie aus (siehe
+// server/src/admin/update-runner.ts). Ohne Updater gibt es den fertigen
+// Befehl zum Kopieren.
 //
-// Der Click-Handler stoppt die Propagation: sonst wuerde der Klick bis zum
-// Dokument blubbern und das Panel (onDocumentClick -> closeVersion) schliessen.
+// Waehrend des Updates startet die API neu: Fehler beim Status-Abruf sind
+// dann normal, das Polling laeuft weiter. Nach Erfolg laedt die Seite neu,
+// damit die neue PWA-Version aktiv wird.
+//
+// Offene PRs werden extra gelistet: deren Aenderungen sind noch nicht in main
+// und damit noch kein installierbares Update.
+//
+// Der Pruef-Button bleibt IMMER sichtbar und ein Fehler wird IMMER angezeigt
+// (Regression "Klick auf Pruefen passiert nichts"). Click-Handler stoppen die
+// Propagation, sonst schliesst das Panel (onDocumentClick -> closeVersion).
 
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { UpdateCheck } from '../services/admin/update-webhook'
-
-export type UpdatePhase = 'idle' | 'bestaetigen' | 'laufend' | 'fertig' | 'fehler'
+import {
+  UPDATE_BEFEHL,
+  fetchUpdaterStatus,
+  startUpdate,
+  type UpdateCheck,
+  type UpdaterStatus,
+} from '../services/admin/update-check'
 
 const props = defineProps<{
   /** Ergebnis des letzten Checks (null = noch nie geprueft). */
@@ -26,100 +36,237 @@ const props = defineProps<{
   checkLaeuft: boolean
   /** Fehlermeldung des letzten Checks. */
   checkFehler: string | null
-  /** Phase des Update-Starts. */
-  phase: UpdatePhase
-  /** Fehlermeldung des Update-Starts. */
-  fehler: string | null
-  /** Erfolgsmeldung des Update-Starts (vom Server). */
-  erfolg?: string | null
 }>()
 
 const emit = defineEmits<{
   (e: 'pruefen'): void
-  (e: 'start'): void
-  (e: 'bestaetigen'): void
-  (e: 'abbrechen'): void
-  (e: 'schliessen'): void
 }>()
 
 const { t } = useI18n()
+
+const POLL_MS = 3000
+const POLL_MAX_MS = 10 * 60_000
+
+const kopiert = ref(false)
+const updater = ref<UpdaterStatus | null>(null)
+const bestaetigen = ref(false)
+const startFehler = ref<string | null>(null)
+const eigenerLauf = ref<string | null>(null)
+const neustartPause = ref(false)
+let pollTimer: ReturnType<typeof setTimeout> | null = null
+let pollSeit = 0
+
+const lauf = computed(() => updater.value?.state ?? null)
+const laeuft = computed(() => lauf.value?.phase === 'requested' || lauf.value?.phase === 'running')
+const fertigEigen = computed(
+  () => lauf.value?.phase === 'done' && !!eigenerLauf.value && lauf.value.id === eigenerLauf.value,
+)
+
+function kurz(sha: string | null | undefined): string {
+  return sha ? sha.slice(0, 7) : t('view.update.unbekannt')
+}
+
+async function befehlKopieren(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(UPDATE_BEFEHL)
+    kopiert.value = true
+    setTimeout(() => (kopiert.value = false), 2000)
+  } catch {
+    // Clipboard blocked (no secure context) - the command stays selectable.
+    kopiert.value = false
+  }
+}
+
+async function statusLaden(): Promise<void> {
+  try {
+    updater.value = await fetchUpdaterStatus()
+    neustartPause.value = false
+  } catch {
+    // The API restarts during an update - keep the last known state.
+    if (eigenerLauf.value) neustartPause.value = true
+  }
+}
+
+function stopPoll(): void {
+  if (pollTimer !== null) clearTimeout(pollTimer)
+  pollTimer = null
+}
+
+function poll(): void {
+  stopPoll()
+  pollTimer = setTimeout(() => {
+    void statusLaden().then(() => {
+      if (fertigEigen.value) {
+        setTimeout(() => window.location.reload(), 2000)
+        return
+      }
+      if ((laeuft.value || neustartPause.value) && Date.now() - pollSeit < POLL_MAX_MS) poll()
+    })
+  }, POLL_MS)
+}
+
+async function updateStarten(): Promise<void> {
+  bestaetigen.value = false
+  startFehler.value = null
+  try {
+    const res = await startUpdate()
+    eigenerLauf.value = res.id
+    pollSeit = Date.now()
+    await statusLaden()
+    poll()
+  } catch (e) {
+    startFehler.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function schrittText(step: string | null): string {
+  switch (step) {
+    case 'pruefen':
+      return t('view.update.schritt.pruefen')
+    case 'pull':
+      return t('view.update.schritt.pull')
+    case 'neustart':
+      return t('view.update.schritt.neustart')
+    case 'health':
+      return t('view.update.schritt.health')
+    default:
+      return t('view.update.schritt.wartet')
+  }
+}
+
+onMounted(() => {
+  void statusLaden().then(() => {
+    // A run started elsewhere (other tab, other admin) is followed as well.
+    if (laeuft.value) {
+      pollSeit = Date.now()
+      poll()
+    }
+  })
+})
+watch(
+  () => props.check,
+  () => void statusLaden(),
+)
+onBeforeUnmount(stopPoll)
 </script>
 
 <template>
   <div class="update-block">
     <h3>{{ t('view.update.h1') }}</h3>
 
-    <!-- Fehler immer anzeigen — auch wenn kein Ergebnis vorliegt. -->
+    <!-- Fehler immer anzeigen - auch wenn kein Ergebnis vorliegt. -->
     <p v-if="props.checkFehler" class="wert-fehler" data-test="update-fehler">
       {{ t('view.update.fehlgeschlagen', { error: props.checkFehler }) }}
     </p>
+
+    <!-- Laufendes oder letztes Update -->
+    <div v-if="laeuft || neustartPause" class="lauf" data-test="update-laeuft" aria-live="polite">
+      <p class="hint hint-ok">
+        {{ t('view.update.laeuft') }}
+        {{
+          neustartPause ? t('view.update.schritt.neustartPause') : schrittText(lauf?.step ?? null)
+        }}
+      </p>
+    </div>
+    <p v-else-if="fertigEigen" class="hint hint-ok" data-test="update-fertig">
+      {{ t('view.update.fertig') }}
+    </p>
+    <div v-else-if="lauf?.phase === 'failed'" class="lauf" data-test="update-fehlgeschlagen">
+      <p class="wert-fehler">{{ t('view.update.lauffehler', { grund: lauf.message ?? '?' }) }}</p>
+      <details v-if="lauf.log">
+        <summary>{{ t('view.update.log') }}</summary>
+        <pre>{{ lauf.log }}</pre>
+      </details>
+    </div>
+    <p v-if="startFehler" class="wert-fehler" data-test="update-start-fehler">{{ startFehler }}</p>
 
     <template v-if="props.check">
       <p class="hint" data-test="update-versionen">
         {{
           t('view.update.versionen', {
-            current: props.check.current ?? t('view.update.unbekannt'),
-            latest: props.check.latest ?? t('view.update.unbekannt'),
+            current: kurz(props.check.current),
+            latest: kurz(props.check.latest),
           })
         }}
       </p>
-      <p v-if="props.check.updateAvailable === true" class="hint hint-ok">
-        {{ t('view.update.verfuegbar', { latest: props.check.latest }) }}
-      </p>
+      <template v-if="props.check.updateAvailable === true">
+        <p class="hint hint-ok" data-test="update-verfuegbar">
+          {{ t('view.update.verfuegbar', { latest: kurz(props.check.latest) }) }}
+        </p>
+        <ul v-if="props.check.commits.length > 0" class="liste" data-test="update-commits">
+          <li v-for="c in props.check.commits.slice(-10)" :key="c.sha">
+            <code>{{ c.sha.slice(0, 7) }}</code> {{ c.message }}
+          </li>
+        </ul>
+        <p
+          v-if="props.check.imageReady === false"
+          class="wert-fehler"
+          data-test="update-image-baut"
+        >
+          {{ t('view.update.imageBaut') }}
+        </p>
+        <template v-else-if="updater?.online">
+          <div v-if="!laeuft && !bestaetigen" class="actions">
+            <button
+              type="button"
+              class="primary"
+              data-test="update-start"
+              @click.stop="bestaetigen = true"
+            >
+              {{ t('view.update.jetzt') }}
+            </button>
+          </div>
+          <div v-if="bestaetigen" class="confirm" role="alertdialog" data-test="update-dialog">
+            <p>
+              <strong>{{ t('view.update.frage', { latest: kurz(props.check.latest) }) }}</strong>
+            </p>
+            <p class="hint">{{ t('view.update.frageDetail') }}</p>
+            <div class="actions">
+              <button
+                type="button"
+                class="primary"
+                data-test="update-bestaetigen"
+                @click.stop="updateStarten"
+              >
+                {{ t('view.update.jaInstallieren') }}
+              </button>
+              <button type="button" @click.stop="bestaetigen = false">
+                {{ t('view.common.abbrechen') }}
+              </button>
+            </div>
+          </div>
+        </template>
+        <template v-else>
+          <p class="hint" data-test="update-manuell">{{ t('view.update.befehlText') }}</p>
+          <div class="befehl" data-test="update-befehl">
+            <code>{{ UPDATE_BEFEHL }}</code>
+            <button type="button" data-test="update-kopieren" @click.stop="befehlKopieren">
+              {{ kopiert ? t('view.update.kopiert') : t('view.update.kopieren') }}
+            </button>
+          </div>
+          <p class="hint" data-test="update-updater-offline">
+            {{ t('view.update.updaterOffline') }}
+          </p>
+        </template>
+      </template>
       <p v-else-if="props.check.updateAvailable === false" class="hint hint-ok">
         {{ t('view.update.aktuellVersion') }}
       </p>
 
-      <!-- Update-Dienst-Status: der Button kann nur funktionieren, wenn der
-           externe Webhook konfiguriert und erreichbar ist. -->
-      <p
-        v-if="props.check.webhook.selfCall"
-        class="wert-fehler"
-        data-test="update-webhook-selfcall"
-      >
-        {{ t('view.update.webhookSelfCall') }}
-      </p>
-      <p
-        v-else-if="props.check.webhook.publicTarget"
-        :class="props.check.webhook.publicReachable ? 'hint hint-ok' : 'wert-fehler'"
-        data-test="update-webhook-oeffentlich"
-      >
-        {{
-          props.check.webhook.publicReachable
-            ? t('view.update.webhookPublicErreichbar', {
-                target: props.check.webhook.publicTarget,
-              })
-            : t('view.update.webhookPublicNichtErreichbar', {
-                target: props.check.webhook.publicTarget,
-                grund: props.check.webhook.publicReason ?? '?',
-              })
-        }}
-      </p>
-      <p
-        v-else-if="!props.check.webhook.configured"
-        class="hint"
-        data-test="update-webhook-nicht-konfiguriert"
-      >
-        {{ t('view.update.webhookNichtKonfiguriert') }}
-      </p>
-      <p
-        v-else-if="!props.check.webhook.reachable"
-        class="wert-fehler"
-        data-test="update-webhook-nicht-erreichbar"
-      >
-        {{
-          t('view.update.webhookNichtErreichbar', {
-            target: props.check.webhook.target ?? '?',
-            grund: props.check.webhook.reason ?? '?',
-          })
-        }}
-      </p>
-      <p v-else class="hint" data-test="update-webhook-erreichbar">
-        {{ t('view.update.webhookErreichbar', { target: props.check.webhook.target ?? '?' }) }}
-      </p>
+      <template v-if="props.check.pendingPrs && props.check.pendingPrs.length > 0">
+        <p class="hint" data-test="update-offene-prs">{{ t('view.update.offenePrs') }}</p>
+        <ul class="liste">
+          <li v-for="pr in props.check.pendingPrs" :key="pr.number">
+            <a :href="pr.url" target="_blank" rel="noopener noreferrer" @click.stop>
+              #{{ pr.number }}
+            </a>
+            {{ pr.title }}
+          </li>
+        </ul>
+      </template>
     </template>
 
-    <!-- Der Button bleibt immer sichtbar — auch waehrend und nach dem Check. -->
+    <!-- Der Button bleibt immer sichtbar - auch waehrend und nach dem Check. -->
     <div class="actions">
       <button
         type="button"
@@ -129,62 +276,6 @@ const { t } = useI18n()
       >
         {{ props.checkLaeuft ? t('view.update.pruefLaeuft') : t('view.update.pruefen') }}
       </button>
-      <button
-        v-if="props.check && props.check.updateAvailable === true"
-        type="button"
-        class="primary"
-        data-test="update-start"
-        :disabled="props.phase === 'laufend'"
-        @click.stop="emit('start')"
-      >
-        {{ props.phase === 'laufend' ? t('view.update.startLaeuft') : t('view.update.start') }}
-      </button>
-    </div>
-
-    <!-- Update-Bestaetigung / Status -->
-    <div v-if="props.phase !== 'idle'" class="confirm" role="alertdialog" data-test="update-dialog">
-      <template v-if="props.phase === 'fertig'">
-        <p class="hint hint-ok">{{ props.erfolg || t('view.update.startErfolg') }}</p>
-        <div class="actions">
-          <button type="button" @click.stop="emit('schliessen')">
-            {{ t('view.common.schliessen') }}
-          </button>
-        </div>
-      </template>
-      <template v-else-if="props.phase === 'fehler' && props.fehler">
-        <p class="wert-fehler">{{ props.fehler }}</p>
-        <div class="actions">
-          <button type="button" @click.stop="emit('abbrechen')">
-            {{ t('view.common.schliessen') }}
-          </button>
-        </div>
-      </template>
-      <template v-else>
-        <p>
-          <strong>
-            {{
-              props.phase === 'bestaetigen'
-                ? t('view.update.startFrage', { latest: props.check?.latest ?? '' })
-                : t('view.update.startLaeuft')
-            }}
-          </strong>
-        </p>
-        <p class="hint">{{ t('view.update.startDetail') }}</p>
-        <div class="actions">
-          <button
-            v-if="props.phase === 'bestaetigen'"
-            type="button"
-            class="primary danger"
-            data-test="update-bestaetigen"
-            @click.stop="emit('bestaetigen')"
-          >
-            {{ t('view.update.startBestaetigen') }}
-          </button>
-          <button type="button" @click.stop="emit('abbrechen')">
-            {{ t('view.common.abbrechen') }}
-          </button>
-        </div>
-      </template>
     </div>
   </div>
 </template>
@@ -206,8 +297,32 @@ const { t } = useI18n()
   flex-wrap: wrap;
   margin-top: 0.5rem;
 }
+.liste {
+  margin: 0.25rem 0 0.5rem;
+  padding-left: 1.1rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.liste code {
+  font-size: 0.75rem;
+}
+.befehl {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0.25rem 0;
+}
+.befehl code {
+  padding: 0.25rem 0.4rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+  user-select: all;
+}
 .confirm {
-  margin-top: 0.75rem;
+  margin-top: 0.5rem;
   padding: 0.75rem;
   background: var(--bg-input);
   border: 1px solid var(--border);
@@ -217,9 +332,11 @@ const { t } = useI18n()
   margin: 0 0 0.5rem;
   font-size: 0.85rem;
 }
-.confirm .hint {
-  color: var(--text-muted);
-  font-size: 0.78rem !important;
+.lauf pre {
+  max-height: 12rem;
+  overflow: auto;
+  font-size: 0.7rem;
+  white-space: pre-wrap;
 }
 .hint-ok {
   color: var(--success);

@@ -86,7 +86,7 @@ COPY package.json ./
 # dann kein Unterverzeichnis anlegen und JEDER Katalog-Upload scheitert
 # mit EACCES (HTTP 500). Genau wie fotos/backups gehört datanorm in die
 # chown-Liste unten.
-RUN mkdir -p /var/lib/castel/fotos /var/lib/castel/backups /var/lib/castel/datanorm
+RUN mkdir -p /var/lib/castel/fotos /var/lib/castel/backups /var/lib/castel/datanorm /var/lib/castel/update
 ENV FOTOS_DIR=/var/lib/castel/fotos
 ENV BACKUP_DIR=/var/lib/castel/backups
 ENV DATANORM_DIR=/var/lib/castel/datanorm

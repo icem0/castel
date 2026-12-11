@@ -141,6 +141,8 @@ services:
       - fotos-data:/var/lib/castel/fotos
       - backups-data:/var/lib/castel/backups
       - datanorm-data:/var/lib/castel/datanorm
+      # Shared with the updater: the API only drops a request file here.
+      - update-signal:/var/lib/castel/update
     healthcheck:
       test:
         [
@@ -209,6 +211,39 @@ services:
     networks: [internal]
     restart: "no"
 
+  # Update per Klick (Versions-Panel -> "Jetzt aktualisieren").
+  #
+  # Der EINZIGE Container mit Docker-Socket. Er hat kein Netzwerk
+  # (network_mode: none) und keinen Port: weder die API noch sonst jemand kann
+  # ihn ansprechen. Die API legt nur eine Datei in das gemeinsame Volume
+  # `update-signal`; der Updater fuehrt dann eine feste Folge aus
+  # (`docker compose pull api pwa && docker compose up -d --no-deps api pwa`,
+  # Health-Check abwarten) und schreibt den Status zurueck. db wird nie
+  # angefasst. Skript: scripts/castel-updater.sh.
+  #
+  # Der Projektordner wird read-only gemountet, damit der Updater dieselbe
+  # docker-compose.yml und .env sieht. Weicht die Konfiguration vom laufenden
+  # Stack ab, bricht er ab, ohne etwas zu aendern.
+  #
+  # Wer kein Update aus der App will: Dienst auskommentieren. Der Versions-
+  # Check zeigt dann den Befehl zum Kopieren.
+  updater:
+    image: docker:29-cli
+    restart: unless-stopped
+    network_mode: none
+    # api first: the shared volume then takes the owner (castel) from the
+    # api image, so the API can write its request file.
+    depends_on: [api]
+    entrypoint: ["sh", "/project/scripts/castel-updater.sh"]
+    environment:
+      CASTEL_SIGNAL_DIR: /signal
+      CASTEL_PROJECT_DIR: /project
+      CASTEL_UPDATE_SERVICES: "api pwa"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - update-signal:/signal
+      - ./:/project:ro
+
 networks:
   internal:
     driver: bridge
@@ -218,3 +253,4 @@ volumes:
   fotos-data:
   backups-data:
   datanorm-data:
+  update-signal:
