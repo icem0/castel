@@ -4,7 +4,7 @@
 // Doku und Validierung nicht auseinanderlaufen. Die Spec wird statisch
 // gebaut und von @fastify/swagger-ui unter /api/docs ausgeliefert.
 
-import { zodToJsonSchema } from 'zod-to-json-schema'
+import { z } from 'zod'
 import {
   artikelCreateSchema,
   artikelPatchSchema,
@@ -15,11 +15,10 @@ import {
   stornoBodySchema,
 } from './v1/schemas.js'
 
-function jsonSchema(schema: Parameters<typeof zodToJsonSchema>[0]): Record<string, unknown> {
-  return zodToJsonSchema(schema, {
-    target: 'openApi3',
-    $refStrategy: 'none',
-  }) as Record<string, unknown>
+function jsonSchema(schema: z.ZodType): Record<string, unknown> {
+  // zod 4 ships its own JSON-Schema export (replaces zod-to-json-schema).
+  // `io: 'input'` documents what a client may send (defaults optional).
+  return z.toJSONSchema(schema, { target: 'openapi-3.0', io: 'input' }) as Record<string, unknown>
 }
 
 const errorResponse = {

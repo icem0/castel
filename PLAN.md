@@ -704,7 +704,7 @@ Test-Setup mit `fake-indexeddb` fürs Frontend und `pg-mem` (oder echtes Test-Po
 | Schritt 22 (User-Verwaltung) | ✅ fertig | `UserVerwaltungView` |
 | Schritt 25 (Mindestbestand-Push) | ✅ fertig | Server-Trigger, PWA-Glocke + Panel, Mail-Gateway-Skeleton |
 | Schritt 23 (E2E-Test) | ✅ fertig | Playwright (`e2e/`), zwei Browser-Kontexte: Offline-Buchung, LWW-Konflikt; CI-Job `e2e`. Szenario „parallele Offline-Buchungen“ ist `fixme` (deckt eine Lücke im inkrementellen Pull auf) → Arbeitsplan PR B |
-| Schritt 24 (Feinschliff) | ⏳ teilweise | README (de/en) vorhanden; `npm audit` noch nicht clean → Arbeitsplan PR E |
+| Schritt 24 (Feinschliff) | ✅ fertig | README (de/en), `npm audit --omit=dev` ohne high/critical, CI blockiert |
 
 ### Seit Oktober umgesetzt (Auswahl)
 
@@ -718,4 +718,4 @@ Test-Setup mit `fake-indexeddb` fürs Frontend und `pg-mem` (oder echtes Test-Po
 
 ### Abhängigkeiten / `npm audit`
 
-`npm audit --omit=dev` meldet in Root und `server/` Funde in Laufzeit-Abhängigkeiten; ein Teil lässt sich nur mit Major-Updates beheben. Im CI läuft der Audit derzeit nur informativ (`|| true`). Aktualisierung und ein blockierender Audit für `high`/`critical` sind Teil von PR E im Arbeitsplan.
+Seit PR E des Arbeitsplans meldet `npm audit --omit=dev` keine `high`/`critical`-Funde mehr (Root: keine Funde; `server/`: nur `moderate` in transitiven Abhängigkeiten von `archiver`). Die CI bricht bei `high`/`critical` ab, Dependabot schlägt Updates wöchentlich vor.

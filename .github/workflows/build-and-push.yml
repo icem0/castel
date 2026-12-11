@@ -90,9 +90,12 @@ jobs:
         working-directory: server
         run: npm ci --no-audit --no-fund
 
-      - name: Audit (Hinweis, blockiert den Build nicht)
+      # Runtime dependencies only. high/critical fail the build, moderate
+      # and low are reported. Dependabot (.github/dependabot.yml) proposes
+      # the updates.
+      - name: Audit (blockiert bei high/critical)
         working-directory: server
-        run: npm audit --omit=dev || true
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Lint
         working-directory: server
@@ -292,8 +295,8 @@ jobs:
       - name: Generate version info
         run: npm run version:write
 
-      - name: Audit (Hinweis, blockiert den Build nicht)
-        run: npm audit --omit=dev || true
+      - name: Audit (blockiert bei high/critical)
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Lint
         run: npm run lint

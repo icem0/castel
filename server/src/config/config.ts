@@ -36,7 +36,9 @@ const schema = z.object({
   COOKIE_SECURE: z
     .union([z.literal('true'), z.literal('false')])
     .transform((v) => v === 'true')
-    .default('false'),
+    // zod 4: `.default()` takes the output type; `.prefault()` keeps the
+    // old meaning (default input, then parsed and transformed).
+    .prefault('false'),
   COOKIE_DOMAIN: z.string().default('localhost'),
 
   // CORS

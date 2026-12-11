@@ -1,0 +1,55 @@
+# Weekly dependency updates. Minor and patch updates are grouped per
+# ecosystem so they arrive as one PR; majors come one by one.
+#
+# Note: Husky does not run in Dependabot PRs, so the version in both
+# package.json files is not bumped there. Before merging, bump root and
+# server to the same version (main + 1), see AGENTS.md.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      pwa-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'build(deps)'
+
+  - package-ecosystem: npm
+    directory: /server
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      api-minor-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: 'build(deps)'
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: 'ci(deps)'
+
+  # Base images (Dockerfile.pwa, server/Dockerfile). Majors stay manual:
+  # Node and the Postgres client (PG_MAJOR) are coupled to the stack.
+  - package-ecosystem: docker
+    directories: [/, /server]
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
+    commit-message:
+      prefix: 'build(deps)'
