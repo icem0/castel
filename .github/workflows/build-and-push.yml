@@ -112,7 +112,11 @@ jobs:
       - name: Postgres-16-Client
         run: |
           if [ ! -x /usr/lib/postgresql/16/bin/pg_dump ]; then
-            sudo apt-get update -q && sudo apt-get install -y -q postgresql-client-16
+            # Not in the runner's Ubuntu release: use the official PGDG repo.
+            sudo apt-get update -q
+            sudo apt-get install -y -q postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y -q postgresql-client-16
           fi
           echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
           /usr/lib/postgresql/16/bin/pg_dump --version
