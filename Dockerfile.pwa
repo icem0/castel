@@ -15,7 +15,10 @@ ENV LANG=C.UTF-8 \
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci --no-audit --no-fund
-COPY tsconfig*.json vite.config.ts index.html ./
+COPY tsconfig*.json vite.config.ts playwright.config.ts index.html ./
+# `vue-tsc -b` follows every project reference in tsconfig.json, the e2e
+# suite included - so its sources must be in the build context too.
+COPY e2e ./e2e
 COPY public ./public
 COPY src ./src
 COPY scripts ./scripts
