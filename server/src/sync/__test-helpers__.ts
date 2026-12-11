@@ -3,7 +3,7 @@
 //
 // Wir extrahieren sie, damit die Logik ohne DB testbar ist.
 
-import { ConflictError } from './resolver.js'
+import { ConflictError } from './resolver/konflikt.js'
 
 export interface LastWriterWinsParams {
   serverGeaendertAm: Date
