@@ -49,6 +49,7 @@ import {
 import { berechneDefizit, sollteWarnungAusloesen } from '../domain/mindestbestand.js'
 import { parseAkkuTypenWert } from '../domain/akkutausch.js'
 import { pruefeInventurStichtag, pruefeInventurVorlaufTage } from '../domain/inventur.js'
+import { pruefeErscheinung } from '../domain/erscheinung.js'
 import {
   hatBerechtigung,
   normalisiereRollen,
@@ -1501,6 +1502,8 @@ const ADMIN_ONLY_KEYS = new Set<string>([
   'akkutauschAktiv',
   'companyName',
   'barcodeTyp',
+  // Server-wide appearance (accent, background, gradient) — "Darstellung".
+  'erscheinung',
 ])
 
 // Per-User keys that only admins may write (the value is stored with the
@@ -1639,6 +1642,15 @@ async function resolveEinstellung(
   }
   if (p.key === 'inventur.vorlaufTage') {
     const geprueft = pruefeInventurVorlaufTage(p.value)
+    if (geprueft !== null) {
+      throw new ValidationError('einstellung.value', geprueft)
+    }
+  }
+
+  // 5b) `erscheinung` ends up in CSS custom properties on every client:
+  //     only strict `#rrggbb` colours and bounded numbers are accepted.
+  if (p.key === 'erscheinung') {
+    const geprueft = pruefeErscheinung(p.value)
     if (geprueft !== null) {
       throw new ValidationError('einstellung.value', geprueft)
     }

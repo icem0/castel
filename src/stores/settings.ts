@@ -27,6 +27,18 @@ import { parseInventurStichtag } from '../domain/inventur-stichtag'
 import type { Einstellung } from '../db/types'
 import type { AkkuTyp } from '../domain/akkutausch/types'
 import { parseAkkuTypen, serialisiereAkkuTypen } from '../domain/akkutausch/serialisierung'
+import {
+  ERSCHEINUNG_DEFAULTS,
+  parseErscheinung,
+  serialisiereErscheinung,
+  type Erscheinung,
+} from '../domain/erscheinung'
+import {
+  BRANDING_BILDER_KEY,
+  leereVersionen,
+  parseBrandingVersionen,
+  type BrandingVersionen,
+} from '../services/branding/branding'
 
 export type Sprache = 'de' | 'en'
 export type BarcodeTyp = 'CODE128' | 'EAN13' | 'CODE39'
@@ -123,6 +135,17 @@ export interface Settings {
    * Siehe `useMindestbestandAlarm.ts`.
    */
   mindestbestandWiederholen: boolean
+  /**
+   * Server-wide appearance (accent, background, gradient) from the admin
+   * page "Darstellung". Global, admin-only (`globalEinstellung`); every
+   * client applies it via `src/theme.ts`.
+   */
+  erscheinung: Erscheinung
+  /**
+   * Version hashes of the branding images (banner logo, PDF logo, app icon).
+   * Written only by the server (`branding.bilder`), never pushed by clients.
+   */
+  brandingBilder: BrandingVersionen
 }
 
 const DEFAULTS: Settings = {
@@ -144,6 +167,8 @@ const DEFAULTS: Settings = {
   mindestbestandSoundAn: false,
   mindestbestandLautstaerke: 70,
   mindestbestandWiederholen: false,
+  erscheinung: ERSCHEINUNG_DEFAULTS,
+  brandingBilder: leereVersionen(),
 }
 
 const GLOBAL_KEYS = new Set<string>([
@@ -153,6 +178,7 @@ const GLOBAL_KEYS = new Set<string>([
   'kommissionen',
   'companyName',
   'barcodeTyp',
+  'erscheinung',
   'inventur.stichtag',
   'inventur.vorlaufTage',
 ])
@@ -319,6 +345,9 @@ function fromRows(rows: Einstellung[], currentUserId: string | null, istAdmin: b
       ? wiederholenRow.value === 'true'
       : DEFAULTS.mindestbestandWiederholen
 
+  const erscheinung = parseErscheinung(byKey.get('erscheinung')?.value)
+  const brandingBilder = parseBrandingVersionen(byKey.get(BRANDING_BILDER_KEY)?.value)
+
   return {
     sprache,
     theme,
@@ -336,6 +365,8 @@ function fromRows(rows: Einstellung[], currentUserId: string | null, istAdmin: b
     mindestbestandSoundAn,
     mindestbestandLautstaerke,
     mindestbestandWiederholen,
+    erscheinung,
+    brandingBilder,
   }
 }
 
@@ -517,6 +548,14 @@ export const useSettingsStore = defineStore('settings', () => {
     await setKey('inventur.stichtag', genormt)
   }
 
+  /**
+   * Sets the server-wide appearance. Global and admin-only — the server
+   * rejects writes from other roles and validates the value strictly.
+   */
+  async function setErscheinung(e: Erscheinung): Promise<void> {
+    await setKey('erscheinung', serialisiereErscheinung(e))
+  }
+
   async function setInventurVorlaufTage(tage: number): Promise<void> {
     const zahl = Number(tage)
     const geklemmt = Number.isFinite(zahl) ? Math.max(0, Math.min(365, Math.round(zahl))) : 0
@@ -547,5 +586,6 @@ export const useSettingsStore = defineStore('settings', () => {
     setMindestbestandWiederholen,
     setInventurStichtag,
     setInventurVorlaufTage,
+    setErscheinung,
   }
 })

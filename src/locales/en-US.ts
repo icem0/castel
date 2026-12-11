@@ -446,8 +446,8 @@ export default {
         info: {
           account:
             'Your personal account: display name, language and design. Takes effect immediately, only for you.',
-          erscheinung:
-            'Accent colour, background and gradient for this device — with a readability check.',
+          darstellung:
+            'Colours, gradient, logos and app icon for all users — with a readability check.',
           passwortAendern: 'Change the password of your own account.',
           ersteSchritte:
             'Help and first steps: how the app works, installing it as an app and what to do in case of problems.',
@@ -483,10 +483,30 @@ export default {
       },
     },
     erscheinung: {
-      h1: 'Colours & background',
-      be: 'Accent colour, background colour and gradient for this device. Applies immediately and offline; readability is checked automatically.',
-      lokalHinweis: 'Applies to this device. Light/dark stays an account setting and is synced.',
-      modus: 'Base design',
+      h1: 'Appearance',
+      be: 'The look for all users: accent colour, background, gradient, logos and app icon. Applied on every device; light/dark and language are chosen by each user in their account.',
+      serverHinweis: 'Applies to all users and devices. The preview uses your own light/dark.',
+      bilder: 'Logos & app icon',
+      bilderHint:
+        'PNG, JPEG or WebP. Images are scaled down and stored as PNG. You need to be online to upload or remove them.',
+      bild: {
+        logoBanner: 'Banner logo',
+        logoBannerHint: 'Top left in the header and on the sign-in page.',
+        logoPdf: 'PDF logo',
+        logoPdfHint: 'Top right on stocktake, archive and certificate PDFs.',
+        icon: 'App icon',
+        iconHint:
+          'Favicon and icon of the installed app. Square works best. Already installed apps often show a new icon only after reinstalling.',
+      },
+      standardBild: 'Default',
+      keinBild: 'No logo',
+      bildWaehlen: 'Choose image',
+      bildEntfernen: 'Remove',
+      bildGespeichert: 'Image saved.',
+      bildEntfernt: 'Image removed.',
+      bildFehler: 'The image could not be saved: {grund}',
+      bildOffline: 'No connection to the server. Images can only be changed online.',
+      bildUngueltig: 'The file is not a readable PNG, JPEG or WebP image.',
       akzent: 'Accent colour',
       akzentHint: 'Used for buttons, links, active menu items and icons.',
       akzentStandard: 'Default (indigo)',
@@ -521,10 +541,10 @@ export default {
       akzentAngepasst: 'The accent colour was lightened or darkened slightly to stay readable.',
       verlaufAnpassen: 'Make gradient colour readable',
       zuruecksetzen: 'Reset everything',
-      zurueckgesetzt: 'Colours reset.',
+      zurueckgesetzt: 'Colours reset for all users.',
+      speicherFehler: 'The appearance could not be saved.',
     },
     account: {
-      farbenLink: 'Customise colours & background',
       h1: 'Account',
       be: 'Personal settings of your account: display name, language and design. Applies only to you, effective immediately.',
     },

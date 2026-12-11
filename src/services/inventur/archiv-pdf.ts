@@ -6,6 +6,7 @@
 // reine Buchungszeilen ohne Preis-Snapshot ausliefert.
 
 import { i18n } from '../../i18n'
+import { ladePdfLogo, zeichnePdfLogo } from '../branding/branding'
 import { version } from '../../version'
 
 function msg(key: string, named?: Record<string, unknown>): string {
@@ -49,6 +50,8 @@ export const archivPageWidth = 210
 export async function exportArchivPdf(items: ArchivEntry[], _mitPreise: boolean): Promise<Blob> {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  // Server-wide PDF logo (admin "Darstellung"), top-right on the first page.
+  zeichnePdfLogo(doc, await ladePdfLogo())
   const pageHeight = doc.internal.pageSize.height
 
   const headers = [

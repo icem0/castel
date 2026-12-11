@@ -12,7 +12,6 @@ import { RouterLink, useRouter } from 'vue-router'
 import { useSettingsStore } from '../stores/settings'
 import { useAuthStore } from '../stores/auth'
 import InfoHint from '../components/InfoHint.vue'
-import AppIcon from '../components/AppIcon.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -82,10 +81,6 @@ async function themeAendern(e: Event): Promise<void> {
         </select>
         <small class="hint">{{ t('view.settings.themeHint') }}</small>
       </label>
-      <RouterLink to="/einstellungen/erscheinung" class="farben-link">
-        <span class="icon-tile"><AppIcon name="erscheinung" /></span>
-        {{ t('view.account.farbenLink') }}
-      </RouterLink>
       <RouterLink to="/einstellungen" class="btn desktop-only">
         {{ t('view.settings.h1') }}
       </RouterLink>
@@ -122,14 +117,6 @@ async function themeAendern(e: Event): Promise<void> {
 .account-setting .label {
   font-size: 0.85em;
   color: var(--text-muted, #666);
-}
-.farben-link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-weight: 500;
-  align-self: flex-start;
-  --icon-trail: 0;
 }
 .account-setting select {
   width: max-content;

@@ -9,6 +9,7 @@
 import type { InventurPosition, InventurStichtag } from '../../db/types'
 import { getDb } from '../../db/database'
 import { i18n } from '../../i18n'
+import { ladePdfLogo, zeichnePdfLogo } from '../branding/branding'
 import { version } from '../../version'
 
 export interface ExportOptions {
@@ -116,6 +117,8 @@ export async function exportInventurPdf(opts: ExportOptions): Promise<Blob> {
   const { stichtage, positionen, mitPreise, stichtageId } = opts
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' })
+  // Server-wide PDF logo (admin "Darstellung"), top-right on the first page.
+  zeichnePdfLogo(doc, await ladePdfLogo())
 
   const standortCache = new Map<string, string>()
 

@@ -66,6 +66,21 @@ export default defineConfig({
         // Bilder: CacheFirst mit Größenlimit (60 Einträge, 30 Tage).
         runtimeCaching: [
           {
+            // Logos/app icon from the admin "Darstellung". The URL carries
+            // the content hash (?v=…), so a cached copy never goes stale and
+            // the PDF logo also works offline.
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/branding/bild/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'castel-branding',
+              expiration: {
+                maxEntries: 20,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
             urlPattern: ({ request }) => request.destination === 'image',
             handler: 'CacheFirst',
             options: {

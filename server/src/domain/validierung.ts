@@ -225,6 +225,7 @@ export const EINSTELLUNG_KEYS = [
   'akkutauschAktiv',
   'kommissionen',
   'companyName',
+  'erscheinung',
   'barcodeTyp',
   'onboardingSeen',
   'firstLoginDone',

@@ -21,6 +21,7 @@ import {
   primaryKey,
   unique,
   uniqueIndex,
+  customType,
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 
@@ -950,3 +951,21 @@ export const rollenBerechtigungen = pgTable(
   (t) => [primaryKey({ columns: [t.rolleId, t.berechtigung] })],
 )
 
+
+// ---------- Branding-Bilder (Migration 0035) ----------
+// Banner logo, PDF logo and app icons of the admin "Darstellung" page.
+// Stored in the DB (small, included in pg_dump backups).
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => 'bytea',
+})
+
+export const brandingBilder = pgTable('branding_bilder', {
+  art: text('art').primaryKey(),
+  contentType: text('content_type').notNull(),
+  daten: bytea('daten').notNull(),
+  sha256: text('sha256').notNull(),
+  groesse: integer('groesse').notNull(),
+  geaendertAm: timestamp('geaendert_am', { withTimezone: true }).notNull().defaultNow(),
+  geaendertVon: text('geaendert_von').notNull(),
+})

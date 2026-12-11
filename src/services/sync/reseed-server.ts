@@ -68,6 +68,7 @@ const GLOBAL_SETTING_KEYS = new Set<string>([
   'kommissionen',
   'companyName',
   'barcodeTyp',
+  'erscheinung',
   'inventur.stichtag',
   'inventur.vorlaufTage',
 ])

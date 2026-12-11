@@ -21,6 +21,7 @@ import { buildOpenApiSpec } from './api/docs.js'
 import { mcpRoutes } from './mcp/routes.js'
 import { syncRoutes } from './sync/routes.js'
 import { fotoRoutes, fotoStaticRoutes } from './fotos/routes.js'
+import { brandingAdminRoutes, brandingPublicRoutes } from './branding/routes.js'
 import { userRoutes } from './users/routes.js'
 import { rollenRoutes } from './auth/rollen-routes.js'
 import { adminRoutes } from './admin/routes.js'
@@ -148,6 +149,10 @@ async function main() {
   // Bild-Request.
   await fotoStaticRoutes(app)
 
+  // Branding images + manifest — public for the same reason as /fotos/*
+  // (<img>, favicon and manifest requests carry no Authorization header).
+  await brandingPublicRoutes(app)
+
   await app.register(async (instance) => {
     instance.addHook('preHandler', instance.requireAuth)
     await syncRoutes(instance, notificationGateway)
@@ -155,6 +160,8 @@ async function main() {
     await userRoutes(instance)
     await rollenRoutes(instance)
     await fotoRoutes(instance)
+    // After fotoRoutes: reuses the multipart parser registered there.
+    await brandingAdminRoutes(instance)
     await adminRoutes(instance)
     await updateCheckRoutes(instance)
     await updateRunnerRoutes(instance)
