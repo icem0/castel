@@ -1472,7 +1472,14 @@ export default {
       versionen: 'Installed: {current} · Latest: {latest}',
       unbekannt: 'unknown',
       verfuegbar: 'Update to {latest} available.',
-      manuell: 'The update runs on the server: ./scripts/update.sh in the project folder.',
+      befehlText:
+        'To install: run this command in the project folder on the server (next to docker-compose.yml). The database is kept.',
+      kopieren: 'Copy',
+      kopiert: 'Copied',
+      imageBaut:
+        'The image for this version is still being built on GitHub. Check again in a few minutes.',
+      offenePrs:
+        'Not installable yet: these changes are open PRs and only become an update once merged into main.',
       aktuellVersion: 'You are already on the latest version.',
       pruefen: 'Check for updates',
       pruefLaeuft: 'Checking …',

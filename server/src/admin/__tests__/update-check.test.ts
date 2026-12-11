@@ -17,12 +17,26 @@ function fetchStub(opts: {
   commits?: Array<{ sha: string; message: string; date: string }>
   failWith?: string
   status?: number
+  /** Workflow runs for the latest SHA (default: one successful image build). */
+  runs?: Array<{ name: string; status: string; conclusion: string | null }>
+  /** Open PRs (default: none). */
+  prs?: Array<{ number: number; title: string; html_url: string; draft?: boolean }>
+  /** Fail only the workflow-runs endpoint. */
+  runsFail?: boolean
 }): { impl: typeof fetch; calls: FetchCall[] } {
   const calls: FetchCall[] = []
   const impl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
     calls.push({ url, headers: (init?.headers ?? {}) as Record<string, string> })
     if (opts.failWith) throw new Error(opts.failWith)
+    if (url.includes('/actions/runs')) {
+      if (opts.runsFail) return { ok: false, status: 500, json: async () => ({}) } as unknown as Response
+      const runs = opts.runs ?? [{ name: 'build-and-push', status: 'completed', conclusion: 'success' }]
+      return { ok: true, status: 200, json: async () => ({ workflow_runs: runs }) } as unknown as Response
+    }
+    if (url.includes('/pulls?')) {
+      return { ok: true, status: 200, json: async () => opts.prs ?? [] } as unknown as Response
+    }
     const body = url.includes('/compare/')
       ? {
           ahead_by: opts.aheadBy ?? 0,
@@ -103,7 +117,10 @@ describe('GET /api/update/check', () => {
     expect(calls.map((c) => c.url)).toEqual([
       'https://api.github.com/repos/icem0/castel/commits/main',
       'https://api.github.com/repos/icem0/castel/compare/alt456...neu123',
+      'https://api.github.com/repos/icem0/castel/actions/runs?head_sha=neu123&event=push&per_page=20',
+      'https://api.github.com/repos/icem0/castel/pulls?state=open&base=main&per_page=20',
     ])
+    expect(body).toMatchObject({ imageReady: true, pendingPrs: [] })
   })
 
   it('reports no update and skips the compare call when already current', async () => {
@@ -114,7 +131,38 @@ describe('GET /api/update/check', () => {
 
     expect(res.statusCode).toBe(200)
     expect(res.json()).toMatchObject({ updateAvailable: false, latest: 'gleich789', commits: [] })
-    expect(calls).toHaveLength(1)
+    expect(calls.some((c) => c.url.includes('/compare/'))).toBe(false)
+  })
+
+  it('lists open PRs as not yet installable, without drafts', async () => {
+    const { impl } = fetchStub({
+      latestSha: 'gleich',
+      prs: [
+        { number: 4, title: 'feat(ui): Facelifting', html_url: 'https://github.com/icem0/castel/pull/4' },
+        { number: 5, title: 'wip', html_url: 'https://github.com/icem0/castel/pull/5', draft: true },
+      ],
+    })
+    const res = await checkLatestVersion({ fetchImpl: impl, repo: 'icem0/castel', current: 'gleich' })
+    expect(res.updateAvailable).toBe(false)
+    expect(res.pendingPrs).toEqual([
+      { number: 4, title: 'feat(ui): Facelifting', url: 'https://github.com/icem0/castel/pull/4' },
+    ])
+  })
+
+  it('reports imageReady false while the image build is still running', async () => {
+    const { impl } = fetchStub({
+      latestSha: 'neu',
+      runs: [{ name: 'build-and-push', status: 'in_progress', conclusion: null }],
+    })
+    const res = await checkLatestVersion({ fetchImpl: impl, repo: 'icem0/castel', current: 'alt' })
+    expect(res).toMatchObject({ updateAvailable: true, imageReady: false })
+  })
+
+  it('reports imageReady null when the run lookup fails, without failing the check', async () => {
+    const { impl } = fetchStub({ latestSha: 'neu', runsFail: true })
+    const res = await checkLatestVersion({ fetchImpl: impl, repo: 'icem0/castel', current: 'alt' })
+    expect(res).toMatchObject({ updateAvailable: true, imageReady: null })
+    expect(res.error).toBeUndefined()
   })
 
   it('shows the HEAD commit when the installed version is unknown', async () => {
@@ -192,8 +240,9 @@ describe('checkLatestVersion', () => {
   it('caches the GitHub answer for the same repo, branch and version', async () => {
     const { impl, calls } = fetchStub({ latestSha: 'gleich' })
     await checkLatestVersion({ fetchImpl: impl, repo: 'icem0/castel', current: 'gleich' })
+    const first = calls.length
     await checkLatestVersion({ fetchImpl: impl, repo: 'icem0/castel', current: 'gleich' })
-    expect(calls).toHaveLength(1)
+    expect(calls).toHaveLength(first)
   })
 
   it('reports a missing repo without calling GitHub', async () => {

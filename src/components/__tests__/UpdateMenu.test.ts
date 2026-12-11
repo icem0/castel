@@ -91,19 +91,54 @@ describe('UpdateMenu', () => {
     expect(wrapper.get('[data-test="update-versionen"]').text()).toContain('abc1234')
     expect(wrapper.get('[data-test="update-versionen"]').text()).toContain('def5678')
     wrapper.get('[data-test="update-verfuegbar"]')
-    expect(wrapper.get('[data-test="update-manuell"]').text()).toContain('scripts/update.sh')
+    expect(wrapper.get('[data-test="update-befehl"]').text()).toContain(
+      'docker compose pull && docker compose up -d',
+    )
+  })
+
+  it('kopiert den Update-Befehl in die Zwischenablage', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const wrapper = mountMit({ check: check() })
+    await wrapper.get('[data-test="update-kopieren"]').trigger('click')
+    expect(writeText).toHaveBeenCalledWith('docker compose pull && docker compose up -d')
+  })
+
+  it('zeigt statt des Befehls einen Hinweis, solange das Image noch gebaut wird', () => {
+    const wrapper = mountMit({ check: check({ imageReady: false }) })
+    wrapper.get('[data-test="update-image-baut"]')
+    expect(wrapper.find('[data-test="update-befehl"]').exists()).toBe(false)
+  })
+
+  it('listet offene PRs als noch nicht installierbar, auch wenn aktuell', () => {
+    const wrapper = mountMit({
+      check: check({
+        updateAvailable: false,
+        pendingPrs: [
+          { number: 4, title: 'Facelifting', url: 'https://github.com/icem0/castel/pull/4' },
+        ],
+      }),
+    })
+    expect(wrapper.get('[data-test="update-offene-prs"]').text()).toContain('main')
+    expect(wrapper.text()).toContain('#4')
+    expect(wrapper.text()).toContain('Facelifting')
   })
 
   it('bietet keinen Start-Button und keinen Bestaetigungsdialog an', () => {
     const wrapper = mountMit({ check: check() })
     expect(wrapper.find('[data-test="update-start"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="update-dialog"]').exists()).toBe(false)
-    expect(wrapper.findAll('button')).toHaveLength(1)
+    // Only "check" and "copy command" - nothing that starts an update.
+    expect(wrapper.findAll('button').map((b) => b.attributes('data-test'))).toEqual([
+      'update-kopieren',
+      'update-pruefen',
+    ])
   })
 
   it('zeigt keinen Server-Hinweis, wenn kein Update verfuegbar ist', () => {
     const wrapper = mountMit({ check: check({ updateAvailable: false }) })
     expect(wrapper.find('[data-test="update-verfuegbar"]').exists()).toBe(false)
     expect(wrapper.find('[data-test="update-manuell"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="update-befehl"]').exists()).toBe(false)
   })
 })

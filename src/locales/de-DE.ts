@@ -1503,7 +1503,14 @@ export default {
       versionen: 'Installiert: {current} · Neueste: {latest}',
       unbekannt: 'unbekannt',
       verfuegbar: 'Update auf {latest} verfügbar.',
-      manuell: 'Das Update läuft auf dem Server: ./scripts/update.sh im Projektordner.',
+      befehlText:
+        'Installieren: im Projektordner auf dem Server (neben docker-compose.yml) diesen Befehl ausführen. Die Datenbank bleibt erhalten.',
+      kopieren: 'Kopieren',
+      kopiert: 'Kopiert',
+      imageBaut:
+        'Das Image für diese Version wird auf GitHub noch gebaut. In ein paar Minuten erneut prüfen.',
+      offenePrs:
+        'Noch nicht installierbar: diese Änderungen liegen als offene PRs vor und werden erst nach dem Merge in main zum Update.',
       aktuellVersion: 'Sie nutzen bereits die neueste Version.',
       pruefen: 'Auf Updates prüfen',
       pruefLaeuft: 'Prüfe …',

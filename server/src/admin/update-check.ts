@@ -19,6 +19,12 @@ export type CommitInfo = {
   date: string | null
 }
 
+export type PendingPr = {
+  number: number
+  title: string
+  url: string
+}
+
 export type CheckResult = {
   current: string | null
   latest: string | null
@@ -26,6 +32,17 @@ export type CheckResult = {
   commitsBehind: number | null
   commits: CommitInfo[]
   checkedAt: string
+  /**
+   * Whether the CI image for `latest` has been published to GHCR:
+   * true = build-and-push succeeded, false = still building or failed,
+   * null = unknown (no run found, API error).
+   */
+  imageReady: boolean | null
+  /**
+   * Open pull requests against the tracked branch. Their changes are not
+   * installable yet - they only become an update once merged.
+   */
+  pendingPrs: PendingPr[]
   /** Error message when the check failed (GitHub unreachable, rate limit, ...). */
   error?: string
 }
@@ -81,6 +98,59 @@ function datum(commit: unknown): string | null {
   return c?.commit?.committer?.date ?? null
 }
 
+const IMAGE_WORKFLOW = 'build-and-push'
+
+/**
+ * Looks up the push run of the image workflow for a commit. A commit on main
+ * is only installable once CI has pushed its images to GHCR.
+ */
+async function resolveImageReady(
+  repo: string,
+  sha: string,
+  token: string,
+  fetchImpl: typeof fetch,
+): Promise<boolean | null> {
+  try {
+    const data = (await fetchJson(
+      `https://api.github.com/repos/${repo}/actions/runs?head_sha=${encodeURIComponent(sha)}&event=push&per_page=20`,
+      token,
+      fetchImpl,
+    )) as { workflow_runs?: { name?: string; status?: string; conclusion?: string | null }[] }
+    const runs = (data.workflow_runs ?? []).filter((r) => r.name === IMAGE_WORKFLOW)
+    if (runs.length === 0) return null
+    if (runs.some((r) => r.status === 'completed' && r.conclusion === 'success')) return true
+    return false
+  } catch {
+    return null
+  }
+}
+
+/** Open PRs against the branch. Errors yield an empty list (best effort). */
+async function resolvePendingPrs(
+  repo: string,
+  branch: string,
+  token: string,
+  fetchImpl: typeof fetch,
+): Promise<PendingPr[]> {
+  try {
+    const data = (await fetchJson(
+      `https://api.github.com/repos/${repo}/pulls?state=open&base=${encodeURIComponent(branch)}&per_page=20`,
+      token,
+      fetchImpl,
+    )) as { number?: number; title?: string; html_url?: string; draft?: boolean }[]
+    if (!Array.isArray(data)) return []
+    return data
+      .filter((pr) => typeof pr.number === 'number' && pr.draft !== true)
+      .map((pr) => ({
+        number: pr.number as number,
+        title: String(pr.title ?? ''),
+        url: String(pr.html_url ?? ''),
+      }))
+  } catch {
+    return []
+  }
+}
+
 /**
  * Checks GitHub for a newer commit than the installed one. Never throws: a
  * failed check yields an `error` field so the installed version stays visible.
@@ -106,6 +176,8 @@ export async function checkLatestVersion(deps: CheckDeps = {}): Promise<CheckRes
       commitsBehind: null,
       commits: [],
       checkedAt,
+      imageReady: null,
+      pendingPrs: [],
       error: 'GITHUB_REPO nicht konfiguriert',
     }
   }
@@ -153,6 +225,11 @@ export async function checkLatestVersion(deps: CheckDeps = {}): Promise<CheckRes
       commits.push({ sha: latestSha, message: betreff(latest), date: datum(latest) })
     }
 
+    const [imageReady, pendingPrs] = await Promise.all([
+      resolveImageReady(repo, latestSha, token, fetchImpl),
+      resolvePendingPrs(repo, branch, token, fetchImpl),
+    ])
+
     const result: CheckResult = {
       current,
       latest: latestSha,
@@ -160,6 +237,8 @@ export async function checkLatestVersion(deps: CheckDeps = {}): Promise<CheckRes
       commitsBehind,
       commits,
       checkedAt,
+      imageReady,
+      pendingPrs,
     }
     checkCache = { key: cacheKey, data: result, fetchedAt: now }
     return result
@@ -171,6 +250,8 @@ export async function checkLatestVersion(deps: CheckDeps = {}): Promise<CheckRes
       commitsBehind: null,
       commits: [],
       checkedAt,
+      imageReady: null,
+      pendingPrs: [],
       error: error instanceof Error ? error.message : String(error),
     }
   }
