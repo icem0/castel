@@ -12,7 +12,9 @@
 // Scan auch offline (der Service-Worker cacht die Assets runtime).
 
 import { ref } from 'vue'
-import { createWorker, PSM, type Worker } from 'tesseract.js'
+// tesseract.js is loaded on the first scan only (dynamic import below), so
+// its code stays out of the start bundle.
+import type { Worker } from 'tesseract.js'
 import { extrahiereKommissionsNummer, type OcrKandidat } from '../domain/kommission-ocr'
 
 export type OcrStatus = 'idle' | 'loading' | 'ready' | 'scanning' | 'error'
@@ -63,20 +65,24 @@ export function useKommissionOcr(opts: UseKommissionOcrOptions = {}) {
     status.value = 'loading'
     fehler.value = null
 
-    workerPromise = createWorker(lang, undefined, {
-      workerPath,
-      corePath,
-      langPath,
-      logger: (m) => {
-        opts.onProgress?.({ status: m.status, progress: m.progress })
-      },
-    })
+    const tesseract = import('tesseract.js')
+    workerPromise = tesseract.then(({ createWorker }) =>
+      createWorker(lang, undefined, {
+        workerPath,
+        corePath,
+        langPath,
+        logger: (m) => {
+          opts.onProgress?.({ status: m.status, progress: m.progress })
+        },
+      }),
+    )
 
     try {
       worker = await workerPromise
       // Der Ausschnitt ist ein schmaler Streifen (eine Zeile). Ohne
       // SINGLE_BLOCK sucht tesseract selbststaendig nach Blockgrenzen
       // und liefert bei einem Streifen oft nichts.
+      const { PSM } = await tesseract
       await worker.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK })
       status.value = 'ready'
       return worker
