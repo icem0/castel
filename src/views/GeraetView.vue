@@ -17,6 +17,7 @@ import { useI18n } from 'vue-i18n'
 import { getApiBaseUrl } from '../auth/api'
 import { jwtLesen } from '../auth/session'
 import { useSyncStore } from '../stores/sync'
+import { feedbackAktiv, wedgeAktiv } from '../services/scanner/einstellungen'
 import { resetLocalDbAndPull } from '../services/sync/reset-local-db'
 import type { TableCounts } from '../services/sync/worker'
 import {
@@ -209,6 +210,24 @@ async function zuruecksetzenBestaetigen(): Promise<void> {
       </div>
     </div>
 
+    <h2>{{ t('view.geraet.scanner') }}</h2>
+    <div class="card">
+      <label class="schalter">
+        <input v-model="wedgeAktiv" type="checkbox" data-testid="scanner-wedge" />
+        <span>
+          {{ t('view.geraet.scannerWedge') }}
+          <small class="hint">{{ t('view.geraet.scannerWedgeHint') }}</small>
+        </span>
+      </label>
+      <label class="schalter">
+        <input v-model="feedbackAktiv" type="checkbox" data-testid="scanner-feedback" />
+        <span>
+          {{ t('view.geraet.scannerFeedback') }}
+          <small class="hint">{{ t('view.geraet.scannerFeedbackHint') }}</small>
+        </span>
+      </label>
+    </div>
+
     <h2>{{ t('view.geraet.zuruecksetzen') }}</h2>
     <div class="card">
       <p class="hint">{{ t('view.geraet.zuruecksetzenHint') }}</p>
@@ -299,5 +318,19 @@ async function zuruecksetzenBestaetigen(): Promise<void> {
 }
 .wert-fehler {
   color: var(--danger, #b00);
+}
+.schalter {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-2) 0;
+  cursor: pointer;
+}
+.schalter input {
+  width: auto;
+  margin-top: 0.15rem;
+}
+.schalter small {
+  display: block;
 }
 </style>

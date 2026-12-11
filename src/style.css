@@ -69,11 +69,12 @@
   --text-muted: #8b91a3;
   --text-strong: #f4f6fa;
 
-  --accent: #6366f1;
+  /* #6366f1 gave white button text 4.47:1, just under WCAG AA (axe). */
+  --accent: #5f62f0;
   --accent-text: #8b8ef6;
   --accent-hover: #7c7ff5;
-  --accent-bg: rgba(99, 102, 241, 0.14);
-  --accent-border: rgba(99, 102, 241, 0.45);
+  --accent-bg: rgba(95, 98, 240, 0.14);
+  --accent-border: rgba(95, 98, 240, 0.45);
   --on-accent: #ffffff;
   --text-inverse: var(--on-accent);
 
@@ -793,7 +794,7 @@ label.check {
    ausreichen (Bottom-Nav muss z.B. verhindern, dass Inhalt darunter
    verschwindet — siehe App.vue). */
 :root[data-layout='mobile'] {
-  --touch-min: 44px;
+  --touch-min: 48px;
   --bottom-nav-h: 4.25rem;
 }
 
@@ -802,16 +803,33 @@ label.check {
   --bottom-nav-h: 0px;
 }
 
-/* Touch-Mindesthöhe für alle interaktiven Elemente.
-   Auf Mobile gilt Apple-HIG (44pt) / Material (48dp) — wir wählen 44px. */
-@media (max-width: 720px) {
+/* Touch targets: Material 48dp, also used with gloves in the warehouse.
+   Touch devices in the desktop layout (tablet in landscape) get the same
+   minimum, a mouse keeps the compact size. */
+@media (pointer: coarse) {
+  :root[data-layout] {
+    --touch-min: 48px;
+  }
+}
+
+@media (max-width: 720px), (pointer: coarse) {
   button,
   .btn,
-  input[type='checkbox'],
   select,
+  input[type='text'],
   input[type='search'],
+  input[type='number'],
+  input[type='email'],
+  input[type='password'],
+  input:not([type]),
   .app-header nav a {
     min-height: var(--touch-min);
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    min-width: 1.5rem;
+    min-height: 1.5rem;
   }
 
   /* iOS zoomt in Eingabefelder, deren computed font-size unter 16px liegt.

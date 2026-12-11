@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import AppIcon from '../components/AppIcon.vue'
 import InfoHint from '../components/InfoHint.vue'
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { scanFeedback } from '../services/scanner/feedback'
 import { useArtikelStore } from '../stores/artikel'
 import { useStandortStore } from '../stores/standort'
 import { useBuchungStore } from '../stores/buchung'
@@ -39,6 +40,17 @@ const typen: BuchungsTyp[] = ['einlagerung', 'entnahme', 'umlagerung', 'inventur
 
 const typ = ref<BuchungsTyp>('entnahme')
 const artikelId = ref<string>(String(route.query.artikelId ?? ''))
+// A scan while the form is open (global wedge scanner) navigates to the
+// same route with another item: the view is reused, so follow the query.
+watch(
+  () => route.query.artikelId,
+  (neu) => {
+    if (typeof neu === 'string' && neu !== '' && neu !== artikelId.value) {
+      artikelId.value = neu
+      menge.value = 1
+    }
+  },
+)
 const standortId = ref<string>(standortStore.standardlager?.id ?? '')
 const zielStandortId = ref<string>('')
 const menge = ref<number>(1)
@@ -203,6 +215,7 @@ async function speichern(): Promise<void> {
       }
     }
 
+    scanFeedback('gebucht')
     const toastId = toast.show({
       text: t('view.buchung.form.syncWirdGesendet'),
       status: 'info',
