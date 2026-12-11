@@ -36,7 +36,12 @@ import {
   standorte,
   auditLog,
 } from '../db/schema.js'
-import { berechneBestand, type BestandQuerier, upsertBestandRow } from '../domain/bestand.js'
+import {
+  berechneBestand,
+  type BestandQuerier,
+  sperreBestandPaar,
+  upsertBestandRow,
+} from '../domain/bestand.js'
 import {
   BarcodeDuplikatError,
   HatAbhaengigkeitenError,
@@ -1367,6 +1372,7 @@ export async function resolveBuchungCreate(
   //    Bestand ändert). Der Resolver hält die PWA-seitige `bestand`-Tabelle
   //    so konsistent, auch nachdem alte Buchungen aus dem Sync-Fenster
   //    herausgefallen sind.
+  await sperreBestandPaar(tx, b.artikelId, b.standortId)
   const neuerBestand = await berechneBestand(bestandQuerier, b.artikelId, b.standortId)
   await upsertBestandRow(tx, b.artikelId, b.standortId, neuerBestand)
 

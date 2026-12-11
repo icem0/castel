@@ -61,6 +61,11 @@ function rowsPromise<T>(rows: T[]): Promise<T> & { limit: (n: number) => Promise
   return p
 }
 
+/** Drizzle's insert builder is thenable and chainable (`onConflictDoUpdate`). */
+function insertErgebnis(): Promise<void> & { onConflictDoUpdate: () => Promise<void> } {
+  return Object.assign(Promise.resolve(), { onConflictDoUpdate: () => Promise.resolve() })
+}
+
 function makeMockDb(state: State): unknown {
   const selectFn = (projection?: unknown) => ({
     from: (table: unknown) => {
@@ -97,7 +102,7 @@ function makeMockDb(state: State): unknown {
           storniertDurch: (v.storniertDurch as string | null | undefined) ?? null,
         })
       }
-      return Promise.resolve()
+      return insertErgebnis()
     },
   })
 
@@ -119,7 +124,13 @@ function makeMockDb(state: State): unknown {
     insert: insertFn,
     update: updateFn,
     transaction: async (fn: (tx: unknown) => Promise<void>) => {
-      await fn({ select: selectFn, insert: insertFn, update: updateFn })
+      // `execute` is the advisory lock of `sperreBestandPaar` — no-op here.
+      await fn({
+        select: selectFn,
+        insert: insertFn,
+        update: updateFn,
+        execute: () => Promise.resolve([]),
+      })
     },
   }
 }

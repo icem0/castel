@@ -174,20 +174,33 @@ export async function upsertBestandRow(
   standortId: string,
   menge: number,
 ): Promise<void> {
-  const geaendertAm = new Date()
-  const existing = await querier
-    .select({ artikelId: bestand.artikelId, standortId: bestand.standortId })
-    .from(bestand)
-    .where(
-      and(eq(bestand.artikelId, artikelId), eq(bestand.standortId, standortId)),
-    )
-    .limit(1)
-  if (existing.length === 0) {
-    await querier.insert(bestand).values({ artikelId, standortId, menge, geaendertAm })
-  } else {
-    await querier
-      .update(bestand)
-      .set({ menge, geaendertAm })
-      .where(and(eq(bestand.artikelId, artikelId), eq(bestand.standortId, standortId)))
-  }
+  // `geaendert_am` comes from the database clock at the moment of the write
+  // (after the row lock), not from `new Date()` before it. Two pushes on the
+  // same pair are serialised by the row lock, so the later write always
+  // carries the later timestamp and wins the client-side LWW comparison.
+  await querier
+    .insert(bestand)
+    .values({ artikelId, standortId, menge, geaendertAm: sql`clock_timestamp()` })
+    .onConflictDoUpdate({
+      target: [bestand.artikelId, bestand.standortId],
+      set: { menge, geaendertAm: sql`clock_timestamp()` },
+    })
+}
+
+/**
+ * Serialises all writers of one (Artikel, Standort) pair until the end of the
+ * transaction. Must be called BEFORE `berechneBestand` in a push: under READ
+ * COMMITTED two concurrent pushes would otherwise each sum the journal
+ * without the other's uncommitted booking, and the second `upsertBestandRow`
+ * would overwrite the first with a value missing one booking. After the lock
+ * the sum query sees the committed booking of the earlier transaction.
+ */
+export async function sperreBestandPaar(
+  querier: PostgresJsDatabase<typeof schema>,
+  artikelId: string,
+  standortId: string,
+): Promise<void> {
+  await querier.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${artikelId} || '#' || ${standortId}, 0))`,
+  )
 }

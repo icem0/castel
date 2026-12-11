@@ -1609,20 +1609,25 @@ async function markSynced(id: string): Promise<void> {
  * positive Menge). Fehlende Zeile wird ergänzt. `pendingSync` wird entfernt,
  * bis zum nächsten Pull gilt der lokal korrigierte Wert als Source of Truth.
  */
-async function patchBestandNachPush(b: Buchung): Promise<void> {
+/** @internal exported for tests only. */
+export async function patchBestandNachPush(b: Buchung): Promise<void> {
   const db = getDb()
   const key: [string, string] = [b.artikelId, b.standortId]
   const row = await db.bestand.get(key)
   const neu = (row?.menge ?? 0) + b.menge
-  const geaendertAm = jetztIso()
+  // Keep the server's `geaendertAm`: it is the LWW key against the next pull.
+  // Stamping the local clock here made every later server row look older,
+  // so `applySnapshot` dropped it and the device never saw bookings of other
+  // devices on the same pair. A new row gets the epoch, so any server row
+  // replaces it.
   if (row) {
-    await db.bestand.update(key, { menge: neu, geaendertAm })
+    await db.bestand.update(key, { menge: neu })
   } else {
     await db.bestand.add({
       artikelId: b.artikelId,
       standortId: b.standortId,
       menge: neu,
-      geaendertAm,
+      geaendertAm: new Date(0).toISOString(),
     })
   }
   await db.buchungen.update(b.id, { pendingSync: false })
