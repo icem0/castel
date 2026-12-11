@@ -2,7 +2,6 @@
 // Nutzt die Web-Barcodedetector-API wenn verfügbar, sonst ZXing-Fallback.
 
 import { ref, onBeforeUnmount } from 'vue'
-import { BrowserMultiFormatReader } from '@zxing/browser'
 import type { IScannerControls } from '@zxing/browser'
 
 export interface UseBarcodeOptions {
@@ -78,6 +77,9 @@ export function useBarcode(opts: UseBarcodeOptions) {
 
     // Fallback: ZXing
     try {
+      // ZXing is only needed without a native BarcodeDetector: load it on
+      // demand to keep it out of the start bundle.
+      const { BrowserMultiFormatReader } = await import('@zxing/browser')
       const reader = new BrowserMultiFormatReader()
       zxingControls = await reader.decodeFromVideoElement(video, (result) => {
         if (result) {

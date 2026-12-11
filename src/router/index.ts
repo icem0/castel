@@ -28,42 +28,47 @@ declare module 'vue-router' {
   }
 }
 
+// Views used right after start and in the warehouse quick path (scan,
+// booking, article lookup) stay in the main chunk. All others are loaded on
+// demand, which keeps the start bundle small on older handhelds. The
+// service worker precaches every chunk (`globPatterns` in vite.config.ts),
+// so lazy views also open offline.
 import DashboardView from '../views/DashboardView.vue'
 import ArtikelListView from '../views/ArtikelListView.vue'
-import ArtikelFormView from '../views/ArtikelFormView.vue'
+const ArtikelFormView = () => import('../views/ArtikelFormView.vue')
 import ArtikelDetailView from '../views/ArtikelDetailView.vue'
-import BuchungListView from '../views/BuchungListView.vue'
+const BuchungListView = () => import('../views/BuchungListView.vue')
 import BuchungFormView from '../views/BuchungFormView.vue'
-import KommissionView from '../views/KommissionView.vue'
-import StandortListView from '../views/StandortListView.vue'
-import SettingsView from '../views/SettingsView.vue'
-import AccountView from '../views/AccountView.vue'
-import DarstellungView from '../views/DarstellungView.vue'
-import BenachrichtigengView from '../views/BenachrichtigengView.vue'
-import GeneralView from '../views/GeneralView.vue'
-import DevelopmentView from '../views/DevelopmentView.vue'
-import BuchungenLoeschenView from '../views/BuchungenLoeschenView.vue'
-import UpdateHilfeView from '../views/UpdateHilfeView.vue'
-import ArtikelTypenView from '../views/ArtikelTypenView.vue'
-import AkkuTypenView from '../views/AkkuTypenView.vue'
-import AkkutauschView from '../views/AkkutauschView.vue'
-import KommissionenView from '../views/KommissionenView.vue'
-import ArtikelKatalogeView from '../views/ArtikelKatalogeView.vue'
-import ImportView from '../views/ImportView.vue'
+const KommissionView = () => import('../views/KommissionView.vue')
+const StandortListView = () => import('../views/StandortListView.vue')
+const SettingsView = () => import('../views/SettingsView.vue')
+const AccountView = () => import('../views/AccountView.vue')
+const DarstellungView = () => import('../views/DarstellungView.vue')
+const BenachrichtigengView = () => import('../views/BenachrichtigengView.vue')
+const GeneralView = () => import('../views/GeneralView.vue')
+const DevelopmentView = () => import('../views/DevelopmentView.vue')
+const BuchungenLoeschenView = () => import('../views/BuchungenLoeschenView.vue')
+const UpdateHilfeView = () => import('../views/UpdateHilfeView.vue')
+const ArtikelTypenView = () => import('../views/ArtikelTypenView.vue')
+const AkkuTypenView = () => import('../views/AkkuTypenView.vue')
+const AkkutauschView = () => import('../views/AkkutauschView.vue')
+const KommissionenView = () => import('../views/KommissionenView.vue')
+const ArtikelKatalogeView = () => import('../views/ArtikelKatalogeView.vue')
+const ImportView = () => import('../views/ImportView.vue')
 import LoginView from '../views/LoginView.vue'
-import PasswortAendernView from '../views/PasswortAendernView.vue'
-import UserVerwaltungView from '../views/UserVerwaltungView.vue'
-import RollenView from '../views/RollenView.vue'
+const PasswortAendernView = () => import('../views/PasswortAendernView.vue')
+const UserVerwaltungView = () => import('../views/UserVerwaltungView.vue')
+const RollenView = () => import('../views/RollenView.vue')
 import BarcodeScanView from '../views/BarcodeScanView.vue'
-import BarcodeErzeugenView from '../views/BarcodeErzeugenView.vue'
-import InfoView from '../views/InfoView.vue'
-import MindestbestandPanelView from '../views/MindestbestandPanelView.vue'
-import InventurView from '../views/InventurView.vue'
-import InventurArchivView from '../views/InventurArchivView.vue'
-import BackupView from '../views/BackupView.vue'
-import GeraetView from '../views/GeraetView.vue'
-import ApiKeysView from '../views/ApiKeysView.vue'
-import HerstellerView from '../views/HerstellerView.vue'
+const BarcodeErzeugenView = () => import('../views/BarcodeErzeugenView.vue')
+const InfoView = () => import('../views/InfoView.vue')
+const MindestbestandPanelView = () => import('../views/MindestbestandPanelView.vue')
+const InventurView = () => import('../views/InventurView.vue')
+const InventurArchivView = () => import('../views/InventurArchivView.vue')
+const BackupView = () => import('../views/BackupView.vue')
+const GeraetView = () => import('../views/GeraetView.vue')
+const ApiKeysView = () => import('../views/ApiKeysView.vue')
+const HerstellerView = () => import('../views/HerstellerView.vue')
 
 const routes: RouteRecordRaw[] = [
   // Auth-Routen (kein Login nötig)
