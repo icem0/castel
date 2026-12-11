@@ -160,6 +160,22 @@ export default {
       h1: 'Items',
       be: 'The item catalogue: browse, search and filter all items — also by barcode or order number.',
       neu: 'New item',
+      nachweisDrucken: 'Print proof (PDF)',
+      nachweis: {
+        titel: 'Item proof',
+        datum: 'Date: {zeit}',
+        version: 'Tool version: {version}',
+        standort: 'Stock and minimum stock: {name}',
+        anzahl: 'Number of items: {n}',
+        fusszeile: '{zeit} · Castel {version} · Page {seite} of {gesamt}',
+        spalten: {
+          titel: 'Item',
+          artikelnummer: 'Item number',
+          id: 'Internal ID',
+          bestand: 'Stock',
+          mindestbestand: 'Minimum stock',
+        },
+      },
       suche: 'Search (title, type, order no.)',
       filter: {
         typ: 'Type',
