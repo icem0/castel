@@ -38,6 +38,39 @@ export default {
       quarantineTitel: 'Sync quarantine',
       quarantineHinweis:
         'The server permanently rejected these changes. Retry them or discard them locally.',
+      ablehnung: {
+        details: 'Details',
+        buchungVerwerfenFrage:
+          'Discard booking? It is deleted on this device and never sent to the server. The stock matches the server again afterwards.',
+        text: {
+          NEGATIVE_BESTAND:
+            'The server rejected the booking: it has only {bestand} in stock, the booking asked for {menge}. Another device probably took stock in the meantime. Send again after a receipt, or discard the booking.',
+          CONFLICT:
+            'The server has a newer or incomplete version. Either send your change again or take the server version.',
+          VALIDATION:
+            'The server rejected the change as invalid or not allowed. Sending again rarely helps; if in doubt, discard and enter it again.',
+          UNKNOWN_REFERENCE:
+            'An item, location or job this change refers to is missing on the server (for example deleted in the meantime).',
+          BEREITS_STORNIED:
+            'The booking is already cancelled on the server. This cancellation can be discarded.',
+          HAS_DEPENDENCIES:
+            'Cannot delete: bookings or events still refer to it. Rename or archive it instead.',
+          NICHT_LETZTE_BESTELLUNG: 'Only the latest battery order can be undone.',
+          BARCODE_DUPLIKAT: 'This barcode already belongs to another item on the server.',
+          PROTECTED_STANDORT: 'The main warehouse can be neither deleted nor archived.',
+          GLEICHER_STANDORT: 'Source and target location of the transfer are the same.',
+          INVENTUR_FORBIDDEN: 'This stocktaking booking is not allowed.',
+          UNBEKANNT: 'The server did not accept the change several times.',
+        },
+        aktion: {
+          erneut: 'Send again',
+          erneutNachZugang: 'Send again',
+          meineErneut: 'Send my change again',
+          verwerfen: 'Discard',
+          buchungVerwerfen: 'Discard booking',
+          serverUebernehmen: 'Take server version',
+        },
+      },
       erneutVersuchen: 'Retry',
       verwerfen: 'Discard',
       verwerfenFrage: 'Discard this quarantine item permanently? It will never be pushed again.',

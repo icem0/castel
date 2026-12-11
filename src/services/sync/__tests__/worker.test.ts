@@ -780,6 +780,62 @@ describe('Sync — Outbox-Quarantäne', () => {
     expect(await getDb().outbox.count()).toBe(0)
   })
 
+  it('discardQuarantine entfernt eine abgelehnte Umlagerung samt Partner und lokalen Zeilen', async () => {
+    const paarId = neueUuid()
+    const ab = {
+      ...buchungsAnlage(neueUuid(), 'a1', 's1', -3),
+      typ: 'entnahme' as const,
+      paarId,
+      pendingSync: true,
+    }
+    const zu = { ...buchungsAnlage(neueUuid(), 'a1', 's2', 3), paarId, pendingSync: true }
+    const fremd = { ...buchungsAnlage(neueUuid(), 'a1', 's1', 1), pendingSync: true }
+    await getDb().buchungen.bulkAdd([ab, zu, fremd])
+    const op = (b: Buchung, quarantiniert: boolean): OutboxEintrag => ({
+      id: neueUuid(),
+      entity: 'buchung',
+      op: 'create',
+      payload: JSON.stringify(b),
+      createdAt: jetztIso(),
+      syncedAt: null,
+      attempts: 5,
+      lastError: 'NEGATIVE_BESTAND: aktuell 0, angefordert 3',
+      quarantinedAt: quarantiniert ? jetztIso() : null,
+      quarantineReason: quarantiniert ? 'Nach 5 Fehlversuchen stillgelegt' : null,
+    })
+    const opAb = op(ab, true)
+    await getDb().outbox.bulkAdd([opAb, op(zu, true), op(fremd, false)])
+
+    const { discardQuarantine } = await import('../worker')
+    await discardQuarantine(opAb.id)
+
+    expect((await getDb().buchungen.toArray()).map((b) => b.id)).toEqual([fremd.id])
+    const rest = await getDb().outbox.toArray()
+    expect(rest).toHaveLength(1)
+    expect(JSON.parse(rest[0]!.payload).id).toBe(fremd.id)
+  })
+
+  it('discardQuarantine laesst eine schon synchronisierte Buchung stehen', async () => {
+    const b = buchungsAnlage(neueUuid(), 'a1', 's1', 2)
+    await getDb().buchungen.add(b)
+    await getDb().outbox.add({
+      id: neueUuid(),
+      entity: 'buchung',
+      op: 'create',
+      payload: JSON.stringify(b),
+      createdAt: jetztIso(),
+      syncedAt: null,
+      attempts: 5,
+      lastError: 'x',
+      quarantinedAt: jetztIso(),
+      quarantineReason: 'Test',
+    })
+    const { discardQuarantine } = await import('../worker')
+    await discardQuarantine((await getDb().outbox.toArray())[0]!.id)
+    expect(await getDb().buchungen.count()).toBe(1)
+    expect(await getDb().outbox.count()).toBe(0)
+  })
+
   it('nextBatch überspringt quarantinierte Items und findet pending weiter hinten', async () => {
     // 5 synced (mitten in der Outbox) + 1 quarantined + 1 pending
     for (let i = 0; i < 5; i++) {
