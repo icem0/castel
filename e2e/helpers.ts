@@ -11,15 +11,18 @@ export interface TestUser {
 }
 
 // Throwaway credentials that exist only in the wiped "_e2e" database.
+// The passwords have to satisfy the same policy the setup- and change-password
+// forms enforce (`server/src/domain/passwort.ts`), so they carry neither the
+// email's local part nor a stem like `passwort` + digits.
 export const ADMIN: TestUser = {
   name: 'E2E Admin',
   email: 'admin@castel-e2e.test',
-  passwort: 'e2e-admin-passwort',
+  passwort: 'e2e-quarzwam-94',
 }
 export const LAGERIST: TestUser = {
   name: 'E2E Lagerist',
   email: 'lagerist@castel-e2e.test',
-  passwort: 'e2e-lagerist-passwort',
+  passwort: 'e2e-blitzfieber-94',
 }
 
 export const HAUPTLAGER = 'Hauptlager'

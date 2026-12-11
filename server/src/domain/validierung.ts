@@ -3,6 +3,7 @@
 // sich an dieselben Verträge halten können.
 
 import { z } from 'zod'
+import { passwortLengthSchema } from './passwort.js'
 
 // ---------- ISO-Datumsformat ----------
 // Server akzeptiert ISO-8601 UTC, normalisiert aber beim Schreiben in TIMESTAMPTZ.
@@ -405,7 +406,11 @@ export const loginSchema = z.object({
 
 export const createUserSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(8, 'Passwort muss mindestens 8 Zeichen haben'),
+  // Shared length window (`passwortLengthSchema`) plus the
+  // policy check in the handler (`pruefPasswortSteaengkeit`) — the schema
+  // stays cheap (rejects without a table lookup), the handler adds the
+  // blocklist and the own-email rule.
+  password: passwortLengthSchema,
   // Rollen-Stack (neu): z.B. ['user', 'lagerist']. 'user' ist die Basis und
   // wird serverseitig immer ergaenzt, 'admin' ist exklusiv.
   rollen: z.array(z.enum(['user', 'lagerist', 'admin'])).min(1).optional(),
@@ -420,7 +425,7 @@ export const patchUserSchema = z.object({
   rollen: z.array(z.enum(['user', 'lagerist', 'admin'])).min(1).optional(),
   rolle: z.enum(['admin', 'user']).optional(),
   aktiv: z.boolean().optional(),
-  password: z.string().min(8).optional(),
+  password: passwortLengthSchema.optional(),
   anzeigename: z.string().trim().min(1, 'Anzeigename darf nicht leer sein').max(120).optional(),
 })
 
@@ -435,7 +440,7 @@ export const patchUserSchema = z.object({
 export const setupSchema = z.object({
   anzeigename: z.string().min(1, 'Anzeigename ist erforderlich').max(120),
   email: z.string().email(),
-  passwort: z.string().min(8, 'Passwort muss mindestens 8 Zeichen haben'),
+  passwort: passwortLengthSchema,
   sprache: z.enum(['de-DE', 'en-US']).default('de-DE'),
 })
 

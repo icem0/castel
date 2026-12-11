@@ -7,6 +7,7 @@ import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
 import { version, commit, branch, buildDate } from '../version'
 import { fuehreSetupDurch } from '../auth/users'
+import { pruefPasswortSteaengkeit } from '../auth/policy'
 import { ApiError } from '../auth/api'
 import { authFehlerText } from '../auth/messages'
 import { istSecureContext } from '../auth/runtime-config'
@@ -108,12 +109,16 @@ async function setupAbschliessen(): Promise<void> {
     setupFehler.value = t('auth.error.emailRequired')
     return
   }
-  if (setupPasswort.value.length < 8) {
-    setupFehler.value = 'Passwort muss mindestens 8 Zeichen haben.'
-    return
-  }
   if (setupPasswort.value !== setupPasswortBestaetigen.value) {
     setupFehler.value = 'Passwörter stimmen nicht überein.'
+    return
+  }
+  // The client mirrors the cheap rules of the server policy
+  // (`pruefPasswortSteaengkeit`), so a weak initial password never reaches the
+  // API at all — the Admin-Setup is the account that unlocks everything.
+  const setupPolicyFehler = pruefPasswortSteaengkeit(setupPasswort.value, setupEmail.value)
+  if (setupPolicyFehler !== null) {
+    setupFehler.value = setupPolicyFehler
     return
   }
 

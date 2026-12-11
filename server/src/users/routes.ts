@@ -8,6 +8,7 @@ import { users } from '../db/schema.js'
 import { createUserSchema, patchUserSchema } from '../domain/validierung.js'
 import { NotFoundError, ValidationError } from '../domain/errors.js'
 import { legacyRolle, normalisiereRollen, type Rolle } from '../domain/rollen.js'
+import { pruefPasswortSteaengkeit } from '../domain/passwort.js'
 
 export async function userRoutes(app: FastifyInstance): Promise<void> {
   // ---------- GET /api/users ----------
@@ -47,6 +48,12 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(400).send({ code: 'VALIDATION', issues: parsed.error.issues })
       }
       const { email, password } = parsed.data
+      // The policy lives in one module so the client-side form
+      // and the server can never drift apart again.
+      const policyFehler = pruefPasswortSteaengkeit(password, email)
+      if (policyFehler !== null) {
+        return reply.code(400).send({ code: 'PASSWORTPOLICY', message: policyFehler })
+      }
       // `rollen` (Stack) hat Vorrang vor dem Legacy-Feld `rolle`.
       const rollen: Rolle[] = normalisiereRollen(parsed.data.rollen ?? parsed.data.rolle)
       const normalizedEmail = email.toLowerCase()
@@ -115,6 +122,13 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       }
       if (parsed.data.anzeigename !== undefined) patch.anzeigename = parsed.data.anzeigename
       if (parsed.data.password !== undefined) {
+        // The one-time password an admin hands over follows the
+        // same policy as every other new password (the PWA generates it with
+        // `generiereEinmalpasswort`, which respects MIN_PASSWORT_LAENGE).
+        const policyFehler = pruefPasswortSteaengkeit(parsed.data.password, user.email)
+        if (policyFehler !== null) {
+          return reply.code(400).send({ code: 'PASSWORTPOLICY', message: policyFehler })
+        }
         patch.passwordHash = await argon2.hash(parsed.data.password, { type: argon2.argon2id })
         patch.mustChangePassword = true
       }

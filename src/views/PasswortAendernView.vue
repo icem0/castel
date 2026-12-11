@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { useRouter, RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../stores/auth'
+import { pruefPasswortSteaengkeit } from '../auth/policy'
 import { authFehlerText } from '../auth/messages'
 
 const router = useRouter()
@@ -21,6 +22,13 @@ async function speichern(): Promise<void> {
   fehler.value = ''
   if (neues.value !== neues2.value) {
     fehler.value = t('view.passwortAendern.fehlerPwStimmtNicht')
+    return
+  }
+  // Same policy as the server, checked before the request so
+  // the user sees the reason in the form itself.
+  const policyFehler = pruefPasswortSteaengkeit(neues.value, auth.email ?? '')
+  if (policyFehler !== null) {
+    fehler.value = policyFehler
     return
   }
   laufend.value = true

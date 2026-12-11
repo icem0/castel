@@ -24,6 +24,7 @@ import { getDb } from '../db/client.js'
 import { einstellungen, standorte, users } from '../db/schema.js'
 import { bootstrapHauptlager } from './bootstrap.js'
 import { bootstrapInhalt, setupSchema } from '../domain/validierung.js'
+import { pruefPasswortSteaengkeit } from '../domain/passwort.js'
 
 export async function setupRoutes(app: FastifyInstance): Promise<void> {
   // ---------- GET /api/auth/setup-status ----------
@@ -44,6 +45,14 @@ export async function setupRoutes(app: FastifyInstance): Promise<void> {
     }
     const { anzeigename, email, passwort, sprache } = parsed.data
     const normalizedEmail = email.toLowerCase()
+
+    // The initial Admin is the account that unlocks everything,
+    // so it must not be born with a `passwort123`-style password.
+    const policyFehler = pruefPasswortSteaengkeit(passwort, normalizedEmail)
+    if (policyFehler !== null) {
+      return reply.code(400).send({ code: 'PASSWORTPOLICY', message: policyFehler })
+    }
+
     const db = getDb()
 
     // Idempotenz-Garantie: verweigern, sobald ein User existiert.
