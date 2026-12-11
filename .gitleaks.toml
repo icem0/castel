@@ -1,0 +1,18 @@
+# gitleaks configuration (CI job "secret-scan"). Default rules plus an
+# allowlist for placeholders that look like secrets but are not:
+#   * the dummy JWT secret of the CI test database,
+#   * example tokens in the update guide and the agent API docs.
+# Add a value here only if it is a documented placeholder, never to silence
+# a real key: a leaked key must be rotated, not allowlisted.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documented placeholders"
+regexes = [
+  '''ci-placeholder-secret-at-least-32-characters''',
+  '''a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0''',
+  '''IhrLangesZufaelligesToken''',
+  '''castel_ab12cd34_\.\.\.''',
+]

@@ -476,3 +476,8 @@ Image (main): verified success | pending verification | n/a (nicht gemergt)
 - Einzelne Findings (Fundstelle, Angriffspfad, Empfehlung) ausschließlich
   in `.security/findings.md`; `docs/SECURITY-PLAN.md` enthält nur
   Methodik und Stand.
+- Secrets: CI-Job `secret-scan` prüft die ganze Git-Historie mit gitleaks.
+  Schlägt er an, den Schlüssel rotieren und die Historie bereinigen lassen;
+  in `.gitleaks.toml` nur dokumentierte Platzhalter freigeben, nie echte Werte.
+- Abhängigkeiten: Dependabot schlägt für npm nur Minor/Patch vor. Major-Updates
+  bewusst von Hand mit eigener PR (Breaking Changes lesen, Tests, e2e).
