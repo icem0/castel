@@ -33,8 +33,8 @@ PR-Titeln oder Work-Package-Titeln erscheinen.
 | **F** | Secrets/Config: `.env` nicht getrackt, `.env.example` ohne echte Secrets, Default-Werte (COOKIE_SECURE, GITHUB_TOKEN), Secrets in Logs oder Git-Historie (kein Scanner installiert → Hinweis). |
 | **G** | Dateien: Upload/Download (Fotos: servergenerierter Dateiname, MIME-Allowliste; DATANORM: sichererDateiname), Pfade, Typprüfung, Zip-Slip (Restore nutzt system-unzip), `@fastify/static` (fotoStaticRoutes). |
 | **H** | Abhängigkeiten: `npm audit --omit=dev` Ergebnisse (Root, Server), transitive Schwachstellen, CI ohne `npm audit`. |
-| **I** | Docker/Compose: User (api läuft als `user: "0:0"` mit Docker-Socket — dokumentierte Design-Entscheidung), Ports (API nicht standardmäßig exponiert), Volumes, Secrets-Übergabe (ENV), pg_dump/Major-Kopplung zu Postgres. |
-| **J** | CI/CD: Workflow-Rechte (contents: read, packages: write), Action-Pins, Script-Injection (keine rohen `${{ }}` in `run:` Blocks, Secrets via ENV), Webhook-Absicherung (X-Deploy-Token, `===`-Vergleich, `Link: next`-Token-Forwarding). |
+| **I** | Docker/Compose: User (api läuft als Non-Root-User `castel` ohne Docker-Socket; nur der Dienst `updater` mountet den Socket, mit `network_mode: none`, ohne Port, liest aus `request.json` nur eine bereinigte ID), Ports (API nicht standardmäßig exponiert), Volumes, Secrets-Übergabe (ENV), pg_dump/Major-Kopplung zu Postgres. |
+| **J** | CI/CD: Workflow-Rechte (contents: read, packages: write), Action-Pins, Script-Injection (keine rohen `${{ }}` in `run:` Blocks, Secrets via ENV), Update-Signal API → `updater` (nur Admin-JWT, Cooldown, Audit-Log; kein eingehender Webhook mehr seit v1.1.57), `Link: next`-Token-Forwarding beim Update-Check. |
 | **K** | Logging und personenbezogene Daten: pino-Logs (keine Secrets, Fehlerobjekte ggf. mit Details), PostgreSQL-Log auf Debug-Level (SQL mit Parametern), Audit-Log. |
 
 ## Abdeckungstabelle

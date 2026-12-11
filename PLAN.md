@@ -1,11 +1,13 @@
 # castel – Implementierungsplan
 
-Migration der bisherigen PowerApps-/SharePoint-Lösung zu einer **offline-fähigen PWA** auf Basis Vue 3 + Vite + Dexie (IndexedDB), ohne Backend.
+Migration der bisherigen PowerApps-/SharePoint-Lösung zu einer **offline-fähigen PWA** auf Basis Vue 3 + Vite + Dexie (IndexedDB), ohne Backend. Inzwischen mit zentralem Backend (Fastify + PostgreSQL) und Multi-User-Sync, siehe §9a–9f.
+
+> **Aktueller Arbeitsplan** für die nächsten Verbesserungen: [`docs/ARBEITSPLAN.md`](./docs/ARBEITSPLAN.md).
 
 > Verbindlich für jede Umsetzungsphase sind die Regeln in [`AGENTS.md`](./AGENTS.md):
 > - Bestand = Summe unveränderlicher Buchungen (UUID + Zeitstempel)
 > - TypeScript strict
-> - `npm run lint` / `npm test` / `npm run build` müssen nach Änderungen grün sein
+> - `npm run lint` / `npm run typecheck` / `npm run test:run` / `npm run build` müssen nach Änderungen grün sein (nie `npm test`, das ist der Watch-Mode)
 > - keine Secrets im Code
 
 ---
@@ -667,7 +669,7 @@ Test-Setup mit `fake-indexeddb` fürs Frontend und `pg-mem` (oder echtes Test-Po
 
 ## 17. Aktueller Bearbeitungsstand
 
-> Stand 2026-10-14 — nach Vorgaben-Update auf Multi-User + zentrales Backend.
+> Stand 2026-12-11 (v1.1.70). Weitere Arbeit läuft über den [Arbeitsplan](./docs/ARBEITSPLAN.md); jede Änderung geht als PR gegen `main` (Squash-Merge).
 
 ### PWA (Frontend) — abgeschlossen
 | Schritt | Status | Notiz |
@@ -684,7 +686,7 @@ Test-Setup mit `fake-indexeddb` fürs Frontend und `pg-mem` (oder echtes Test-Po
 | Schritt 9 (Auth-Modul) | ✅ fertig | `src/auth/{users,crypto,policy,session,errors}.ts` existiert (PBKDF2, Security-Question). Wird durch Backend-Implementation auf argon2 + Server-Session migriert. |
 | Final (lint/test/build) | ✅ grün | `lint`: 0 errors/0 warnings, `typecheck`: 0 errors, `test:run`: 25/25, `build`: grün, PWA-SW generiert |
 
-### Backend / Multi-User / Sync (neu) — **offen**
+### Backend / Multi-User / Sync — abgeschlossen bis auf Schritt 24
 | Schritt | Status | Notiz |
 |---|---|---|
 | Schritt 10 (Backend-Monorepo) | ✅ fertig | Fastify + TS, `server/`-Ordner |
@@ -701,29 +703,19 @@ Test-Setup mit `fake-indexeddb` fürs Frontend und `pg-mem` (oder echtes Test-Po
 | Schritt 21 (Rollenprüfung) | ✅ fertig | UI + Server |
 | Schritt 22 (User-Verwaltung) | ✅ fertig | `UserVerwaltungView` |
 | Schritt 25 (Mindestbestand-Push) | ✅ fertig | Server-Trigger, PWA-Glocke + Panel, Mail-Gateway-Skeleton |
-| Schritt 23 (E2E-Test) | ✅ fertig | Playwright (`e2e/`), zwei Browser-Kontexte: Offline-Buchung, LWW-Konflikt; CI-Job `e2e`. Szenario „parallele Offline-Buchungen“ ist `fixme` (deckt Sync-Fehler im `bestand`-Pull auf) |
-| Schritt 24 (Feinschliff) | ⏳ offen | README, `npm audit` clean |
+| Schritt 23 (E2E-Test) | ✅ fertig | Playwright (`e2e/`), zwei Browser-Kontexte: Offline-Buchung, LWW-Konflikt; CI-Job `e2e`. Szenario „parallele Offline-Buchungen“ ist `fixme` (deckt eine Lücke im inkrementellen Pull auf) → Arbeitsplan PR B |
+| Schritt 24 (Feinschliff) | ⏳ teilweise | README (de/en) vorhanden; `npm audit` noch nicht clean → Arbeitsplan PR E |
 
-### Verbleibende Audit-Vulnerabilities
+### Seit Oktober umgesetzt (Auswahl)
 
-`npm audit` zeigt nach den Major-Sprüngen **4 high** (`brace` Stack-DoS, transitiv über `braces`/`micromatch`/`fast-glob` in `@vue/eslint-config-typescript`). Es gibt **keine** critical-RCE-Funde mehr (tinypool-RCE wurde durch `vitest@5` behoben). Die verbleibenden Funde sind rein im Lint-Dev-Stack und nicht in der App-Laufzeit erreichbar. Fix nur durch Major-Sprung auf eine zukünftige `@vue/eslint-config-typescript`-Version.
+| Bereich | Stand |
+|---|---|
+| CI | Check- und Publish-Jobs getrennt, Integrationstests gegen Postgres 16, E2E-Job, Image-Build auf PRs ohne Push |
+| Design | Design-System (Tokens, ein Icon-Set über `AppIcon`), serverweite Darstellung im Admin-Menü (Farben, Logos, App-Icon) |
+| Betrieb | Update per Klick über den Dienst `updater` (einziger Container mit Docker-Socket, ohne Netzwerk) |
+| i18n | Deutsche Sprachdatei ohne englische Restsätze, Test dagegen |
+| Sicherheit | Login-Limits pro IP und Konto, Passwort-Policy, Header nur in nginx, `healthz` ohne Stack-Details |
 
-### Bereits durchgeführte Änderungen am Repo
+### Abhängigkeiten / `npm audit`
 
-- `package.json` – Skripte ergänzt, Dependencies aktualisiert, `name` → `castel`, `version` → `0.1.0`
-- Tooling-Konfigs: `eslint.config.js`, `.prettierrc.json`, `.prettierignore`, `vitest.config.ts`, `vitest.setup.ts` (`fake-indexeddb/auto`)
-- `tsconfig.app.json` – strict + `noUncheckedIndexedAccess` + `noImplicitOverride`
-- `vite.config.ts` – `VitePWA` mit Manifest + Workbox
-- `public/pwa-icon.svg`, `index.html` mit `theme-color`/Apple-Touch
-- `src/db/{database,types}.ts` – Dexie v1-Schema, Singleton-Getter
-- `src/domain/{buchungen,bestand,errors,ids,validierung}.ts` – Domain-Operationen + Errors-Hierarchie
-- `src/services/import/{csv-parser,mapping,validierung,import,export}.ts` – CSV-Import-Pipeline + JSON-Backup
-- `src/stores/{artikel,standort,buchung,projekt,settings,audit}.ts` – Pinia-Stores mit `liveQuery`
-- `src/router/index.ts` – 8 Routen + Catch-all
-- `src/views/*.vue` – DashboardView, ArtikelListView, ArtikelFormView, ArtikelDetailView, BuchungListView, BuchungFormView, KommissionView, StandortListView, SettingsView, ImportView
-- `src/locales/{de-DE,en-US}.ts`, `src/locales/i18n.d.ts` – Übersetzungen + typ-sichere Schlüssel
-- `src/{App.vue,main.ts,i18n.ts,vite-env.d.ts}` – App-Shell + PWA-Registrierung + i18n + Types
-- `src/auth/{users,crypto,policy,session,errors}.ts` – lokales Auth-Modul (PBKDF2, Security-Question); Tests in `src/auth/__tests__/`. Wird in §9a durch Backend-Auth ersetzt.
-- Tests: `src/__tests__/smoke.test.ts`, `src/domain/__tests__/buchungen.test.ts` (16), `src/services/import/__tests__/import.test.ts` (9)
-
-**Diese Änderungen sind committed noch nicht** (lt. AGENTS.md-Regel „nur auf explizite Aufforderung committen").
+`npm audit --omit=dev` meldet in Root und `server/` Funde in Laufzeit-Abhängigkeiten; ein Teil lässt sich nur mit Major-Updates beheben. Im CI läuft der Audit derzeit nur informativ (`|| true`). Aktualisierung und ein blockierender Audit für `high`/`critical` sind Teil von PR E im Arbeitsplan.

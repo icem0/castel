@@ -133,11 +133,11 @@ Klar trennen — beides kommt **nicht** zusammen in der DB ab:
   - **Idempotenz bleibt Pflicht**: jede `.sql`-Datei muss mehrfach ausführbar sein (`IF NOT EXISTS`, `ON CONFLICT DO NOTHING`, `DROP CONSTRAINT IF EXISTS`), weil der Runner bei einem Teilfehler die Transaktion zurückrollt und der Container-Start sie beim nächsten Mal erneut versucht.
   - Lokal: `npm run db:migrate` aus `server/` (liest `src/db/migrations/`), im Container `node dist/db/migrate.js` (liest `dist/migrations/`).
 
-## Einstellings-Menu (Menu-Struktur)
+## Einstellungs-Menü (Menü-Struktur)
 
-- **The Einstellings Hub (`/einstungen`, `src/views/SettingsView.vue`) is pure Directory**: every menu point links to its own page — no inline forms left. Moved out of the hub: Account (Anzeigename, Sprache, Design, Abmelden → `AccountView`, Route `/einstungen/account`), Notification settings (`BenachrichtigengView`, `/einstungen/benachrichtigengs` — still readable for every role) and the global form (Standard-Standort, Firmenzeichen, Barcode-Format, Akkutausch-Toggle → `GeneralView`, `/einstungen/general`, gated with `globalEinstung`) and the server-wide appearance (`DarstellungView`, `/einstellungen/darstellung`, gated with `globalEinstellung`).
-- **Live filter at the very top**: a search field narrows the menu points while typing (matches label, info text and category title; categories without hits hidden). The menu data is the `menus` array (`to`, `icon`, `labelKey`, `infoKey` = `view.settings.menu.info.*`, optional `darf()` permission).
-- **Every menu point carries an InfoHint right beside it**: hovering opens the tooltip, click/tap pins it open (touch devices without hover!). One InfoHint also sits behind the `<h1>` of every (meaningful) page — key `view.<ns>.be`, existing descriptions `hint`/`intro` are reused, not duplicated. Component: `src/components/InfoHint.vue` (CSS hover + stateful click-toggle).
+- **Der Einstellungs-Hub (`/einstellungen`, `src/views/SettingsView.vue`) ist ein reines Verzeichnis**: Jeder Menüpunkt führt auf eine eigene Seite, es gibt keine Formulare mehr direkt im Hub. Ausgelagert sind: Account (Anzeigename, Sprache, Hell/Dunkel, Abmelden → `AccountView`, Route `/einstellungen/account`), Benachrichtigungen (`BenachrichtigengView`, Route `/einstellungen/benachrichtigengs` — der Pfad heißt historisch so; für jede Rolle lesbar), das globale Formular (Standard-Standort, Firmenzeichen, Barcode-Format, Akkutausch-Schalter → `GeneralView`, `/einstellungen/general`, Gate `globalEinstellung`) und die serverweite Darstellung (`DarstellungView`, `/einstellungen/darstellung`, Gate `globalEinstellung`).
+- **Live-Filter ganz oben**: Ein Suchfeld grenzt die Menüpunkte beim Tippen ein (Treffer auf Label, Info-Text und Kategorietitel; Kategorien ohne Treffer werden ausgeblendet). Die Menüdaten stehen im Array `menus` (`to`, `icon`, `labelKey`, `infoKey` = `view.settings.menu.info.*`, optional `darf()` als Berechtigungsprüfung).
+- **Jeder Menüpunkt hat direkt daneben einen InfoHint**: Hover öffnet den Tooltip, Klick/Tippen pinnt ihn (Touch-Geräte haben kein Hover). Auch hinter der `<h1>` jeder sinnvollen Seite sitzt ein InfoHint (Key `view.<ns>.be`); vorhandene Beschreibungen `hint`/`intro` werden wiederverwendet, nicht dupliziert. Komponente: `src/components/InfoHint.vue` (CSS-Hover plus Klick-Toggle mit Zustand).
 
 ## Design-System (Tokens, Icons, Erscheinungsbild)
 
@@ -231,11 +231,9 @@ tatsächlichen Zustand der Liste, nicht die Erinnerung daran.
   pinnt den Commit-SHA. Nach dem Deploy ist die laufende Version auf dem
   Server mit `docker compose exec api node -e "console.log(require('./package.json').version)"`
   (API) bzw. in der PWA unter *Einstellungen → Informationen* einsehbar.
-- **Pre-Release-Build auslösen**: Ein beliebiger Commit auf `main` löst den
-  Build aus. Der Husky-`pre-commit`-Hook bumpt automatisch die Patch-Version
-  in beiden `package.json` (0.4.13 → 0.4.14). Für einen reinen
-  Versions-Bump ohne Sach-Änderung:
-  `npm run version:bump && git commit -m "chore(release): version bump" && git push`
+- **Pre-Release-Build auslösen**: Jeder Merge eines PRs nach `main` löst den
+  Build aus. Der Husky-`pre-commit`-Hook hat die Patch-Version beim Commit
+  bereits in beiden `package.json` erhöht (0.4.13 → 0.4.14).
 
 ## Sicherheit
 
@@ -244,14 +242,14 @@ tatsächlichen Zustand der Liste, nicht die Erinnerung daran.
 
 ## Rate-Limit & Passwort-Policy
 
-- **Login uses two independent buckets** (`server/src/auth/rate-limit.ts` → `loginRateLimit`, returned as an array of prehandlers). One per **client-IP** (`RATE_LIMIT_LOGIN_MAX`/`WINDOW`) and one per **account** (`RATE_LIMIT_LOGIN_ACCOUNT_MAX`/`WINDOW`, default 5/15 minutes). A single global counter is useless: behind the reverse proxy `req.ip` is not the visitor, so one exhausted bucket locks out the whole installation and locks the real users out as well.
-- **`trustProxy` stays off (deliberate).** nginx sets `X-Forwarded-For: $proxy_add_x_forwarded_for`, whose first entry is the Cloudflare edge IP — enabling `trustProxy` would key the limiter on an edge IP, i.e. one bucket per Cloudflare node. The real client address comes from `cf-connecting-ip`, which Cloudflare strips from client requests (a client that supplies it gets Error 1000 at the edge). `clientKeyFor` prefers that header, falls back to the first `x-forwarded-for` entry and finally `req.ip`; free text collapses to `ip:unknown` so the plugin's in-memory store cannot be grown.
-- **Authed routes are limited too** (`syncRateLimit`, key = the signed-in user, default 120/min — one worker tick costs about six requests). The update endpoints (`/api/admin/update/start`, `/api/admin/update/status`) stay admin-JWT-only and carry their own cooldown inside `update-runner.ts`; the API has neither a Docker socket nor an inbound token-only webhook any more.
-- **The 429 body must survive the global error handler**: `@fastify/rate-limit` *throws* what `errorResponseBuilder` returns, so it returns `RateLimitError` with `code: 'RATE_LIMITED'` (matches `^[A-Z][A-Z0-9_]*$`) and a human-readable message.
-- **Passwort-Policy lives in ONE module**: `server/src/domain/passwort.ts` (`MIN_PASSWORT_LAENGE = 12`, `MAX_PASSWORT_LAENGE = 128`, `pruefPasswortSteaengkeit`). The zod schemas only carry the length window (`passwortLengthSchema`); the handler in `setup-routes.ts`, `users/routes.ts` and the change-password route calls `pruefPasswortSteaengkeit` and answers `PASSWORTPOLICY`. The PWA mirrors the cheap rules in `src/auth/policy.ts` (same constants and messages) so a form never sends a value the server would reject — the same double guard as the Inventur-Stichtag. NIST 800-63B: length carries the entropy, complexity theatre only pushes users to `Passwort123!`.
-- **Device ids are UUIDs on the wire** (`z.string().uuid()` on the heartbeat, the error-report and its DELETE query parameter). The heartbeat **creates** the `geraete`-row, so free text there means one row per request; UUIDs alone do not bound the count either, hence `MAX_GERAETE_PER_USER = 25` answers `DEVICE_LIMIT` for a new device.
-- **`GET /api/healthz` says nothing about the stack** (only `status` + `time`) — the compose-Healthcheck looks at HTTP 200 alone.
-- **`API_DOCS_ENABLED` defaults to `false`** (Swagger-UI at `/api/docs` would hand an anonymous visitor the whole route map). Set `true` in the `.env` only where the agent API is meant to be documented.
+- **Der Login nutzt zwei unabhängige Zähler** (`server/src/auth/rate-limit.ts` → `loginRateLimit`, liefert ein Array von Prehandlern): einen pro **Client-IP** (`RATE_LIMIT_LOGIN_MAX`/`WINDOW`) und einen pro **Konto** (`RATE_LIMIT_LOGIN_ACCOUNT_MAX`/`WINDOW`, Standard 5 pro 15 Minuten). Ein einziger globaler Zähler taugt nicht: Hinter dem Reverse-Proxy ist `req.ip` nicht der Besucher, ein erschöpfter Zähler würde die ganze Installation und damit auch die echten Nutzer aussperren.
+- **`trustProxy` bleibt aus (bewusst).** nginx setzt `X-Forwarded-For: $proxy_add_x_forwarded_for`, dessen erster Eintrag die Cloudflare-Edge-IP ist. Mit `trustProxy` hinge der Zähler an der Edge-IP, also ein Zähler pro Cloudflare-Knoten. Die echte Client-Adresse kommt aus `cf-connecting-ip`; Cloudflare entfernt diesen Header aus Client-Anfragen (wer ihn selbst mitschickt, bekommt am Edge Error 1000). `clientKeyFor` nimmt bevorzugt diesen Header, sonst den ersten `x-forwarded-for`-Eintrag, zuletzt `req.ip`; Freitext fällt auf `ip:unknown` zusammen, damit der In-Memory-Speicher des Plugins nicht wachsen kann.
+- **Auch angemeldete Routen sind begrenzt** (`syncRateLimit`, Schlüssel = angemeldeter User, Standard 120/min; ein Worker-Tick kostet etwa sechs Requests). Die Update-Endpunkte (`/api/admin/update/start`, `/api/admin/update/status`) sind nur mit Admin-JWT erreichbar und haben ihren eigenen Cooldown in `update-runner.ts`; die API hat weder Docker-Socket noch einen eingehenden Token-Webhook.
+- **Der 429-Body muss den globalen Error-Handler überstehen**: `@fastify/rate-limit` *wirft*, was `errorResponseBuilder` zurückgibt. Er liefert deshalb einen `RateLimitError` mit `code: 'RATE_LIMITED'` (passt zu `^[A-Z][A-Z0-9_]*$`) und einer lesbaren Meldung.
+- **Die Passwort-Policy liegt in EINEM Modul**: `server/src/domain/passwort.ts` (`MIN_PASSWORT_LAENGE = 12`, `MAX_PASSWORT_LAENGE = 128`, `pruefPasswortSteaengkeit`). Die zod-Schemas tragen nur das Längenfenster (`passwortLengthSchema`); die Handler in `setup-routes.ts`, `users/routes.ts` und der Passwort-ändern-Route rufen `pruefPasswortSteaengkeit` auf und antworten mit `PASSWORTPOLICY`. Die PWA spiegelt die einfachen Regeln in `src/auth/policy.ts` (gleiche Konstanten und Meldungen), damit ein Formular nie einen Wert schickt, den der Server ablehnt — dieselbe doppelte Absicherung wie beim Inventur-Stichtag. NIST 800-63B: Die Länge trägt die Entropie, Komplexitätsregeln treiben Nutzer nur zu `Passwort123!`.
+- **Geräte-IDs sind auf der Leitung UUIDs** (`z.string().uuid()` beim Heartbeat, beim Fehlerbericht und beim DELETE-Query-Parameter). Der Heartbeat **legt** die `geraete`-Zeile an; Freitext ergäbe eine Zeile pro Request. Auch UUIDs allein begrenzen die Anzahl nicht, daher antwortet `MAX_GERAETE_PER_USER = 25` für ein neues Gerät mit `DEVICE_LIMIT`.
+- **`GET /api/healthz` verrät nichts über den Stack** (nur `status` + `time`); der Compose-Healthcheck wertet nur HTTP 200 aus.
+- **`API_DOCS_ENABLED` ist standardmäßig `false`** (die Swagger-UI unter `/api/docs` würde einem anonymen Besucher die komplette Routenliste zeigen). Nur dort in der `.env` auf `true` setzen, wo die Agent-API dokumentiert sein soll.
 
 ## Backup & Restore
 
@@ -288,16 +286,15 @@ tatsächlichen Zustand der Liste, nicht die Erinnerung daran.
 
 ## http → https (Redirect & HSTS)
 
-- **Der Stack listens plain HTTP** (Port 3000), TLS terminates outside in front of it. Types you the bare Domain in de Address-Bar, de Browser first `http://` asks — the PWA laeuft then in unsecurem Browser-Kontext and den Login refuses ("runs without HTTPS"). This is **fixable**, not a Bug: den PWA-Container him self can already send a 301 `http → https`.
-- **The 301 lies `nginx-pwa.conf`**: Den Maps `$castel_host_is_lan`, `$castel_cf_flexible` and `$castel_cf_insecure` compute den Flags, den Entrypoint `scripts/pwa-entrypoint.sh` den Snippet `/etc/nginx/force-https-on.conf` written (`set $castel_redirect 1` + den resets), `nginx-pwa.conf` den via glob include pulls. Den actual 301 sits in den catch-all `location /` (`return 301 $castel_https_target` + `$request_uri`). Den Switch: `FORCE_HTTPS` (`auto` = on as long as `ALLOW_INSECURE_HTTP=false`, `false` = off).
-
-- **Den Guards that must never lost**: localhost- and IP-Hosts (LAN, no TLS possible) get **kein** Redirect; den same goes for Cloudflare **Flexible SSL** (`X-Flexible-Proto: http`, `Cf-Use-Secure-Socket: off`) — den there den 301 would loop in Dauer. Requests already as https (`X-Forwarded-Proto: https` or den own `$scheme = https`) pass den through.
-- **HSTS** den is den only Mechanism den covers den Deep-Links and den next visits: den Browser den himself rewrites http:// → https:// den from den first successful https-Visit on. Den Entrypoint den writes `/etc/nginx/hsts-*.conf` (`HSTS_MAX_AGE_SECONDS`, `auto` = 31536000; `ALLOW_INSECURE_HTTP=true` → `max-age=0`, den Policy resolved). `HSTS_PRELOAD` is den one-way, globally cached opt-in — den only knowingly set.
-- **Only `nginx -t` den protects**: den generated Snippets den validated at Container-Start den; is den config invalid, den Entryoint den deactivates den (`force-https-off.conf` + `max-age=0`) den and den loggs den clearly — den PWA den stays alive den bei den einer Typo.
-- **Schemeless `CORS_ORIGIN`/`VITE_API_URL` den is den kein error more**: den pure Rules den lie `server/src/config/origin.ts` (`normaliseOrigin`, `isLanOrigin`), den den PWA den mirrors in den `scripts/pwa-entrypoint.sh`. A bare Domain den becomes `https://`, localhost/IP den `http://` — and den both den warn den in den log. A `COOKIE_SECURE=true` den with den `CORS_ORIGIN=http://` (not LAN) den only warns, den never den exits.
-- **Den port `3000` never becomes part of a URL**: `nginx-pwa.conf` sets `port_in_redirect off` server-wide and every `absolute_redirect off` where a redirect is built. `GET /api` **without** trailing slash matches no `location` and fell through to den catch-all, wo `try_files $uri $uri/` hit den directory and nginx den built `Location: http://<domain>:3000/api/`. Two defects in one header: den internal port is leaked, and HSTS den does not cover non-standard ports — den Browser left den protected area, downgraded to plain http and landed on a dead end. Den fix: an explicit `location = /api { return 301 /api/; }` (relative, `absolute_redirect off`).
-- **Den API den owns no security headers any more** (`server/src/index.ts` → helmet: `contentSecurityPolicy`, `strictTransportSecurity`, `xFrameOptions`, `xContentTypeOptions`, `referrerPolicy` all `false`). nginx im PWA-Container den already sends them (`nginx-security-headers.conf` + den HSTS snippet). Duplicated headers are a **bug**, not cosmetic: per RFC 6797 a user agent processes only den **first** `Strict-Transport-Security` value, so whichever layer won decided den effective policy and den Preload-Submission failed on den mismatch. One header, one layer.
-- **`/fotos/*` den is not cacheable at den edge**: `@fastify/static` den sent `Cache-Control: public, max-age=0`, but den Cloudflare Default Cache Policy overruled it and cached every image-URL 4 h — produktphotos are a second, unauthenticated archive (protected only by den filename, which sits on every device), and den cached 200/404 difference is an existence-oracle. `nginx-pwa.conf` den adds `proxy_hide_header Cache-Control` + `add_header Cache-Control "private, max-age=120, must-revalidate" always` in den `/fotos/` block. **Den zone additionally needs a Cache Rule "Do Not Store" for `/fotos/*`** — den Default Cache Policy of den Cloudflare zone den overrides den origin header and cannot be fixed from den repository.
+- **Der Stack lauscht auf reinem HTTP** (Port 3000), TLS endet davor. Tippt jemand nur die Domain in die Adresszeile, fragt der Browser zuerst `http://` an. Die PWA läuft dann in einem unsicheren Browser-Kontext, und der Login verweigert („läuft ohne HTTPS“). Das ist **behebbar** und kein Bug: Der PWA-Container schickt selbst einen 301 `http → https`.
+- **Der 301 steckt in `nginx-pwa.conf`**: Die Maps `$castel_host_is_lan`, `$castel_cf_flexible` und `$castel_cf_insecure` berechnen die Flags. Der Entrypoint `scripts/pwa-entrypoint.sh` schreibt das Snippet `/etc/nginx/force-https-on.conf` (`set $castel_redirect 1` plus die Rücksetzungen), das `nginx-pwa.conf` per Glob-Include einbindet. Der eigentliche 301 sitzt im Catch-all `location /` (`return 301 $castel_https_target` + `$request_uri`). Schalter: `FORCE_HTTPS` (`auto` = an, solange `ALLOW_INSECURE_HTTP=false`; `false` = aus).
+- **Schutzregeln, die nie verloren gehen dürfen**: localhost- und IP-Hosts (LAN, kein TLS möglich) bekommen **keinen** Redirect. Dasselbe gilt für Cloudflare **Flexible SSL** (`X-Flexible-Proto: http`, `Cf-Use-Secure-Socket: off`), sonst liefe der 301 in eine Endlosschleife. Anfragen, die schon per https kommen (`X-Forwarded-Proto: https` oder eigenes `$scheme = https`), gehen durch.
+- **HSTS** ist der einzige Mechanismus, der auch Deep-Links und spätere Besuche abdeckt: Ab dem ersten erfolgreichen https-Besuch schreibt der Browser `http://` selbst auf `https://` um. Der Entrypoint schreibt `/etc/nginx/hsts-*.conf` (`HSTS_MAX_AGE_SECONDS`, `auto` = 31536000; `ALLOW_INSECURE_HTTP=true` → `max-age=0`, die Policy wird aufgehoben). `HSTS_PRELOAD` ist ein einseitiges, global gecachtes Opt-in und wird nur bewusst gesetzt.
+- **Nur `nginx -t` schützt**: Die erzeugten Snippets werden beim Container-Start geprüft. Ist die Konfiguration ungültig, schaltet der Entrypoint sie ab (`force-https-off.conf` + `max-age=0`) und loggt das deutlich — die PWA bleibt auch bei einem Tippfehler erreichbar.
+- **`CORS_ORIGIN`/`VITE_API_URL` ohne Schema sind kein Fehler mehr**: Die Regeln liegen in `server/src/config/origin.ts` (`normaliseOrigin`, `isLanOrigin`), die PWA spiegelt sie in `scripts/pwa-entrypoint.sh`. Eine nackte Domain wird zu `https://`, localhost/IP zu `http://`, beides mit Warnung im Log. `COOKIE_SECURE=true` zusammen mit `CORS_ORIGIN=http://` (nicht LAN) warnt nur, beendet aber nie den Prozess.
+- **Port `3000` wird nie Teil einer URL**: `nginx-pwa.conf` setzt serverweit `port_in_redirect off` und überall, wo ein Redirect gebaut wird, `absolute_redirect off`. `GET /api` **ohne** Schrägstrich traf früher keine `location`, fiel in den Catch-all, `try_files $uri $uri/` fand das Verzeichnis und nginx baute `Location: http://<domain>:3000/api/`. Das waren zwei Fehler in einem Header: Der interne Port wurde sichtbar, und HSTS deckt keine Nicht-Standard-Ports ab — der Browser verließ den geschützten Bereich, fiel auf http zurück und landete in einer Sackgasse. Fix: explizites `location = /api { return 301 /api/; }` (relativ, `absolute_redirect off`).
+- **Die API setzt keine Security-Header mehr** (`server/src/index.ts` → helmet: `contentSecurityPolicy`, `strictTransportSecurity`, `xFrameOptions`, `xContentTypeOptions`, `referrerPolicy` alle `false`). nginx im PWA-Container sendet sie bereits (`nginx-security-headers.conf` + HSTS-Snippet). Doppelte Header sind ein **Bug**, nicht Kosmetik: Nach RFC 6797 wertet ein Browser nur den **ersten** `Strict-Transport-Security`-Wert aus; welche Schicht zuerst kam, bestimmte die wirksame Policy, und die Preload-Einreichung scheiterte am Widerspruch. Ein Header, eine Schicht.
+- **`/fotos/*` darf am Edge nicht gecacht werden**: `@fastify/static` sendete `Cache-Control: public, max-age=0`, aber die Default Cache Policy von Cloudflare überstimmte das und cachte jede Bild-URL 4 Stunden. Produktfotos wären so ein zweites, nicht authentifiziertes Archiv (nur durch den Dateinamen geschützt, der auf jedem Gerät liegt), und der Unterschied zwischen gecachtem 200 und 404 verrät, ob ein Bild existiert. `nginx-pwa.conf` setzt im `/fotos/`-Block deshalb `proxy_hide_header Cache-Control` + `add_header Cache-Control "private, max-age=120, must-revalidate" always`. **Die Zone braucht zusätzlich eine Cache Rule „Do Not Store“ für `/fotos/*`** — die Default Cache Policy der Cloudflare-Zone überstimmt den Origin-Header und lässt sich nicht aus dem Repository heraus beheben.
 
 ## Build & Deployment
 
@@ -321,29 +318,14 @@ tatsächlichen Zustand der Liste, nicht die Erinnerung daran.
     GitHub sonst keinen hat.
   - Nach jedem Push prüft der Agent den Run-Namen (`gh run list … --json
     displayTitle` bzw. die GitHub-API) und meldet ihn im Abschluss-Status.
-- **CI-Build wird automatisch ausgelöst.** Der GitHub-Workflow `.github/workflows/build-and-push.yml` baut bei jedem Push auf `main` die Images und pusht sie mit Tag `:latest`, `:pre-release` **und** dem SHA-Tag. Der Agent startet den CI-Build **nicht manuell** — ein Push auf `main` reicht.
-- **Jeder Push wird verifiziert (Pflicht, gelernter Fix-Fehler).** Ein `git push` kann scheinbar durchlaufen und trotzdem still scheitern (Timeout, Remote-Ablehnung). Danach IMMER prüfen:
-  ```bash
-  git rev-parse origin/main   # muss == git rev-parse HEAD sein
-  ```
-  Weicht `origin/main` ab, ist der Fix **nicht** auf dem Remote und jeder CI-Build läuft ohne ihn. Erst verifizieren, dann dem User den Deploy empfehlen — niemals den Push nur behaupten.
-- **Pflicht-Wartephase nach dem Push (2 min Delay, dann Build-Erfolg prüfen — Pflicht, gelernter Fix-Fehler).** Ein Build bricht mitunter ab, obwohl `git push` sauber durchlief und `origin/main == HEAD` gilt. Wer den Status zu früh abfragt, sieht einen noch nicht gestarteten oder gerade laufenden Workflow und meldet fälschlich Erfolg. Deshalb gilt nach jedem Push auf `main` **exakt diese Reihenfolge**:
-  1. `git rev-parse origin/main` — muss `git rev-parse HEAD` entsprechen (siehe oben).
-  2. **Delay abwarten: 2 Minuten.** Der Workflow braucht nach dem Push-Event Zeit, bis der Run in der GitHub-UI überhaupt existiert. In dieser Zeit wird **kein** Status abgefragt und **kein** Erfolg behauptet. In PowerShell: `Start-Sleep -Seconds 120`.
-  3. **Build-Erfolg verifizieren.** Der Agent MUSS den Lauf-Status für den gepushten SHA per `gh` prüfen und auf **`completed success`** warten:
-     ```bash
-     gh run list --limit 5 --workflow build-and-push --json databaseId,headSha,status,conclusion
-     gh run watch <id> --exit-status   # blockiert bis Ende
-     ```
-     Steht dort `conclusion: failure`, `cancelled`, `timed_out` oder `startup_failure`, ist der Build **gecrasht**: Der Agent meldet das **explizit** mit `gh run view <id> --log-failed` (Ursache) und **verbucht KEINEN Erfolg**. Ein Fix wird erst nach `new commit + push` erneut verifiziert.
-  4. **Erst danach** wird Erfolg verbucht und der Deploy empfohlen:
-     ```bash
-     docker compose pull
-     docker compose up -d
-     ```
-  Ohne Schritt 3 (verifizierter `completed success`) gilt der Build als **fehlgeschlagen**, nicht als „läuft noch". Ein „ich habe gepusht, der Build läuft" ohne spätere Verifikation ist eine Falschaussage gegenüber dem User.
-- **Nach dem Push erst warten, dann deployen.** Der neue Image-Tag ist erst verfügbar, wenn der Build für den gepushten SHA erfolgreich durchgelaufen ist (Schritt 3 oben). Erst danach:
-- **Images kommen aus GHCR.** `docker-compose.yml` referenziert `api`, `pwa` und `migrate` hartkodiert als `ghcr.io/icem0/castel-{api,pwa}:latest`. **Kein** `build:`-Block, **kein** Variablen-Override. Deployer ziehen die Images — fertig.
+- **CI-Build wird automatisch ausgelöst.** Der GitHub-Workflow `.github/workflows/build-and-push.yml` läuft auf jedem PR (nur prüfen und bauen) und auf jedem Push auf `main`, also nach jedem Merge (bauen und nach GHCR pushen). Der Agent startet den CI-Build **nicht manuell**.
+- **Arbeitsweise: nie direkt auf `main` pushen.** Jede Änderung entsteht auf einem eigenen Branch und geht als Pull-Request gegen `main`; gemergt wird per **Squash-Merge**. Der PR-Titel trägt den Versions-Prefix des Commits (`v<version> — <type>(<scope>): <subject>`), damit der PR-Run richtig heißt.
+- **Versionskonflikt mit `main`**: Ist `main` inzwischen weiter, `main` in den Branch mergen und in beiden `package.json` die Version von `main` + 1 eintragen (Root und Server identisch).
+- **Prüfen vor jedem PR** (lokal): Root `npm ci`, `npm run lint`, `npm run typecheck`, `npm run test:run`, `npm run build`; `server/` `npm ci`, `npm run typecheck`, `npm run test:run` (mit DB: `CASTEL_TEST_DB=1`). Bei Sync-, Outbox- oder Auth-Änderungen zusätzlich `npm run test:e2e`.
+- **Jeder Push wird verifiziert.** Ein `git push` kann scheinbar durchlaufen und trotzdem still scheitern. Danach prüfen, dass `git rev-parse origin/<branch>` gleich `git rev-parse HEAD` ist.
+- **CI auf dem PR abwarten.** Die PR-CI (`build-and-push.yml`) prüft Code und baut die Images ohne Push (`api-image-check`, `pwa-image-check`, `e2e`). Erst wenn alle Checks für den Head-SHA `completed success` sind, ist der PR mergebar. Status per REST-API: `gh api repos/icem0/castel/commits/<sha>/check-runs`. Ein Run, der noch nicht existiert oder noch läuft, ist **kein** Erfolg. Ein roter Check (`failure`, `cancelled`, `timed_out`, `startup_failure`) wird mit Ursache gemeldet und nicht kaschiert.
+- **Nach dem Merge** baut der Push-Run auf `main` die Images und pusht sie nach GHCR. Erst wenn dieser Run `completed success` ist, ist das Update installierbar (Update per Klick oder `docker compose pull && docker compose up -d`).
+- **Images kommen aus GHCR.** `docker-compose.yml` referenziert `api`, `pwa` und `migrate` als `ghcr.io/icem0/castel-{api,pwa}:${IMAGE_TAG:-latest}`. **Kein** `build:`-Block. `IMAGE_TAG` kann in der `.env` auf einen Versions- oder SHA-Tag gepinnt werden. Deployer ziehen die Images — fertig.
 - **`migrate`** ist ein Entry-Point des API-Images (`node dist/db/migrate.js`). Es wird also nicht für jeden Job ein eigenes Image gebaut. Die `api`-Service-Definition startet vor jedem Server-Start automatisch `node dist/db/migrate.js` (idempotent — bereits angewendete Migrationen werden uebersprungen). Den allerersten Admin legt die PWA selbst an, sobald `/api/auth/setup-status` meldet, dass die `users`-Tabelle leer ist. Der `migrate`-Profil-Service bleibt fuer manuelle Aufrufe erhalten (`docker compose --profile migrate run --rm migrate`).
 - **CI-Workflow** `.github/workflows/build-and-push.yml` baut bei Push auf `main` die Images und pusht sie mit Tag `:latest`, `:pre-release` **und** mit dem SHA-Tag **und** mit dem Versions-Tag `:v<MAJOR.MINOR.PATCH>`. Der Workflow ist zweistufig: `api-check` und `pwa-check` prüfen den Code (Lint, Typecheck, Tests, Build; `api-check` migriert dabei einen Postgres-16-Service und lässt die DB-Integrationstests mit `CASTEL_TEST_DB=1` laufen), erst wenn **beide** grün sind, bauen und pushen `api-publish`/`pwa-publish` die Images. Bei Pull-Requests wird **nur** gebaut, nicht gepusht (`api-image-check`/`pwa-image-check` mit `push: false`). Pro Ref läuft nur ein Workflow gleichzeitig (`concurrency`), PR-Läufe brechen ältere Läufe ab. Sichtbarkeit wird per `PATCH /user/packages/container/{pkg}` auf `public` gesetzt.
 - **Manueller Build mit eigenem Titel** (`workflow_dispatch`): Im GitHub-UI unter *Actions → build-and-push → Run workflow* lässt sich ein Run mit einem **Titel** starten (Input `name`, z. B. „Akkutausch-Verwaltung“). Der Run-Name ist **immer** `v<version> — <Titel>` (Push: erste Commit-Zeile, PR: PR-Titel); bei manuellen Runs gibt der Agent den Titel mit Versions-Prefix ein. Ein manueller Run pusht wie ein Push (`:latest`, `:pre-release`, SHA-Tag) — er ist also **kein** Dry-Run und überschreibt `:latest`. Es gibt bewusst **keinen** Workflow pro Feature: ein Build entsteht pro Push, das Thema steckt im Commit-Titel.
@@ -381,7 +363,7 @@ Stack-Konfiguration steht in `docker-compose.yml` + `docker-compose.override.yml
 entfernt das `pgdata`-Volume am `db`-Service per `volumes: !reset` (jeder
 `docker compose up` startet mit leerem Postgres-Cluster), bind-mountet das
 Foto-Verzeichnis der API nach `./.data/fotos/`, exponiert den API-Port
-`4242` direkt am Host. Die Produktion bleibt unberuehrt und verwendet
+`4242` direkt am Host. Die Produktion bleibt unberührt und verwendet
 `pgdata` weiterhin als named volume.
 
 **Frischer Test pro Lauf** (kein DB-State zwischen Runs):
@@ -392,193 +374,66 @@ docker compose down -v && docker compose pull && docker compose up -d
 
 Oder als Wrapper: `scripts/castel-restart.ps1` — stoppt, räumt Volumes weg,
 pullt, startet und gibt Health-/Setup-Status aus. **Im Livebetrieb
-darf dieses Skript NICHT laufen** — es löscht den DB-Volume. Für den
+darf dieses Skript NICHT laufen** — es löscht das DB-Volume. Für den
 Server: `docker compose pull && docker compose up -d` ohne Override
 und ohne `-v`.
 
-**Push → warten auf GHCR → Redeploy** (manuell, nicht als Hook):
-
-```
-git push                  # löst in .github/workflows/build-and-push.yml
-                          # das Bauen + Pushen von :latest und :<sha> aus
-pwsh ./scripts/castel-restart.ps1 -WaitForSha <sha> [-WaitTimeoutSec 300]
-```
-
-`castel-restart.ps1 -WaitForSha <sha>` pollt das GHCR-Registry-HTTP-API
-(`https://ghcr.io/v2/icem0/castel-{api,pwa}/manifests/<sha>`), bis beide
-Images für den gerade gepushten Commit verfügbar sind, und startet dann den
-Stack. Den passenden SHA bekommt man mit `git rev-parse HEAD` direkt nach
-dem Push (oder `git log -1 --format=%H origin/main`).
-
-**Warum kein Git-Hook?** Standard-Git kennt kein `post-push`. `pre-push`
-würde den Push künstlich blockieren, `post-commit` feuert auch für
-lokale Commits, die gar nicht gepusht wurden. Der Alias-/Skript-Weg ist
-explizit, pro-PC konfigurierbar und braucht keinen versteckten Hook.
-
-**Reihenfolge nach `git push` — auf GHCR-Build warten:**
-
-Nach dem Push ist das neue Image **nicht sofort** verfügbar. Erst läuft
-`build-and-push.yml` durch (typisch 1–2 min, je nach Last auch länger),
-dann liegt das Image unter `ghcr.io/icem0/castel-{api,pwa}:latest`
-bzw. `:<sha>`. Wer zu früh `docker compose pull && up -d` macht, kriegt
-das **vorherige** Image und wundert sich, warum der Fix nicht greift.
-
-Richtige Sequenz:
-
-```
-git push
-# 1) Remote-SHA gegen HEAD pruefen (siehe Build-&-Deployment)
-git rev-parse origin/main
-# 2) Pflicht-Delay 2 min — der Workflow-Existiert erst nach dem Push-Event.
-#    In dieser Zeit KEIN Status abfragen, KEINEN Erfolg behaupten.
-Start-Sleep -Seconds 120
-# 3) Build auf 'completed success' verifizieren (sonst: FAILED melden)
-gh run list --limit 5 --workflow build-and-push --json databaseId,headSha,status,conclusion
-gh run watch <id> --exit-status
-# 4) Erst jetzt deployen
-$env:SHA = git rev-parse HEAD
-pwsh ./scripts/castel-restart.ps1 -WaitForSha $env:SHA -WaitTimeoutSec 300
-```
-
-Schritt 2 ist nicht optional: Wer sofort `gh run list` abfragt, sieht einen
-noch nicht gestarteten Lauf und meldet fälschlich Erfolg. Schritt 3 ist erst
-nach dem Delay sinnvoll — davor existiert der Run unter Umständen gar nicht.
-Ein gecrashter Build (`conclusion: failure|cancelled|timed_out|startup_failure`)
-wird mit `gh run view <id> --log-failed` als Ursache gemeldet, **nicht**
-kaschiert.
-
-`castel-restart.ps1 -WaitForSha <sha>` pollt das GHCR-Registry-HTTP-API
-für **beide** Images (api + pwa) und startet erst, wenn beide Manifeste
-für den Commit verfügbar sind. Timeout default 60 s — bei Cold-Cache
-(frisches Image, kein Layer-Cache auf GHCR) auf 300 s setzen. Den
-passenden SHA bekommt man alternativ mit
-`git log -1 --format=%H origin/main`.
-
-**Manuelle Variante** wenn der User keinen SHA-Parameter mag:
-
-```
-git push
-# Status pruefen ohne das Terminal zu blockieren:
-gh run list --limit 1 --workflow build-and-push
-# Sobald dort "completed success" steht:
-docker compose pull
-docker compose up -d
-```
-
-Finger weg von `docker compose up -d` zwischen Push und erfolgreichem
-CI-Build — der laufende Stack faengt sich entweder das alte Image
-(`pull` zieht nichts Neues) oder, schlimmer, einen halbfertigen
-Container, der in der Restart-Schleife haengt (`pull` macht bei
-„No such image" mit dem Digest-Mismatch nicht immer das, was man will).
+**Ein bestimmtes Image testen**: Nach dem Merge eines PRs ist das neue Image
+erst verfügbar, wenn der Push-Run auf `main` grün ist (siehe *Build &
+Deployment*). Wer zu früh `docker compose pull` macht, bekommt das
+**vorherige** Image. `castel-restart.ps1 -WaitForSha <sha> [-WaitTimeoutSec 300]`
+pollt das GHCR-Registry-API (`https://ghcr.io/v2/icem0/castel-{api,pwa}/manifests/<sha>`),
+bis beide Images für den Commit da sind, und startet dann den Stack. Den SHA
+liefert `git log -1 --format=%H origin/main`.
 
 Siehe `README.md` → „Installation (nur Docker Compose)" für die Erstinstallation
 (inkl. `.env`); `docker-compose.override.yml` ist lokal und nicht eingecheckt.
 
 ## Agent-Umgebung (Container)
 
-- **Git-Zugang**: Ein Fine-grained PAT von `icem0` liegt in `~/.git-credentials`
-  (chmod 600, `credential.helper store` in der Repo-Git-Config). `git fetch`/
-  `git push` laufen damit ohne Prompt. Der Token-Wert selbst darf **niemals**
-  in Dateien, Commits oder GitHub-Actions-Secrets landen — ein PAT mit
-  Code-Schreibrecht im eigenen Repo als Secret ist ein Zirkelschluss.
-- **Kein `gh` im Container**: Build-Verifikation statt `gh run list` über die
-  GitHub-API (Token aus `~/.git-credentials`):
-  `GET https://api.github.com/repos/icem0/castel/actions/runs?head=<full-sha>`.
-  Die API antwortet pretty-printed — grep-Muster müssen das Leerzeichen nach
-  dem Doppelpunkt berücksichtigen (`"status": "completed"`).
+- **Git und GitHub**: Zugriff über die Sitzung des Agents. Der Agent pusht nur auf
+  seinen eigenen Branch und öffnet von dort einen PR. Für GitHub-Abfragen
+  (Checks, PRs) die REST-API über `gh api` nutzen. Token-Werte dürfen
+  **niemals** in Dateien, Commits oder GitHub-Actions-Secrets landen.
 - **GHCR**: Beide Pakete (`castel-api`, `castel-pwa`) sind aktuell `public` —
   Pull ohne Login, `GHCR_ADMIN_TOKEN` ist derzeit nicht gesetzt und nicht
   nötig (der Visibility-Flip im Workflow bleibt optional).
-- **Node/npm**: im Container via `apk add nodejs npm` installiert. Server-Tests
-  brauchen eine `.env` in Root **und** in `server/` (nur `DATABASE_URL` und
+- **Server-Tests** brauchen eine `.env` in `server/` (nur `DATABASE_URL` und
   `JWT_SECRET` ≥ 32 Zeichen sind Pflicht; sonst beendet
-  `server/src/config/config.ts` den Prozess mit Exit 1). Beide `.env`-Dateien
-  sind gitignored.
+  `server/src/config/config.ts` den Prozess mit Exit 1). `.env`-Dateien
+  sind gitignored. DB-Integrationstests laufen mit `CASTEL_TEST_DB=1` gegen ein
+  migriertes Postgres 16 (`npm run db:migrate` in `server/`).
 
-## Finetuning-Runden — Abschluss-Status
+## Abschluss eines Auftrags
 
-Jede Finetuning-Runde (Bereich 1–N) endet mit einem klaren **Commit-und-Push-Status**
-in der letzten Antwort des Agents an den User. Das Format ist verbindlich:
+Am Ende jedes Laufs, in dem Code geändert wurde, gilt diese Reihenfolge:
+
+1. **Commit** — nur Dateien, die im aktuellen Auftrag geändert oder angelegt
+   wurden (Conventional Commits, Husky-Hooks beachten). Fremde
+   Vor-Änderungen und nicht zugehörige untracked Files bleiben draußen und
+   werden genannt.
+2. **Push** auf den eigenen Branch, Remote-SHA prüfen.
+3. **PR** gegen `main` öffnen (bzw. aktualisieren).
+4. **PR-CI** auf `completed success` für den Head-SHA verifizieren.
+5. **Merge** (Squash) — nur mit Freigabe des Users.
+6. **Push-Run auf `main`** verifizieren; erst dann ist das Update installierbar.
+
+Die Abschlussmeldung nennt:
 
 ```
-Commit-Status: committed <hash> | not committed | partially committed
-Push-Status:   pushed to origin/<branch> | not pushed | rejected (<Grund>)
-Build-Status:  verified success | FAILED (<conclusion>) | not pushed | pending verification
-Version:       v<MAJOR.MINOR.PATCH> (<sha>) | n/a (not committed)
+PR:           #<nr> (<offen | gemergt>)
+CI:           verified success | FAILED (<conclusion>) | pending verification
+Version:      v<MAJOR.MINOR.PATCH> (<sha>)
+Image (main): verified success | pending verification | n/a (nicht gemergt)
 ```
 
-**Regeln:**
-
-- `Version` ist **verbindlich**, sobald committet/pusht wurde, und nennt die
-  Version **des gepushten Commits** — nicht die des Arbeitstrees vor dem
-  Commit. Der Husky-`pre-commit`-Hook bumped die Patch-Nummer erst während
-  des Commits; die Zahl davor ist also wertlos. Verbindliche Beschaffung
-  (liest den Stand *im* Commit, nicht die Dateien auf der Platte):
-  ```bash
-  git show <sha>:package.json        # version-Feld -> v<...>
-  git show <sha>:server/package.json # muss identisch sein
-  ```
-  Root und Server MÜSSEN in dem Commit dieselbe Version tragen. Weichen sie
-  ab, ist das ein Fehler: der Agent meldet beide Werte explizit und verbucht
-  keinen sauberen Abschluss.
-- Die gemeldete Version ist die, die der CI-Build für denselben SHA in die
-  Images schreibt (`write-version.mjs` liest `package.json`) — das ist die
-  Antwort auf „unter welcher Version ist dasDeployment?" nach dem Deploy
-  (`docker compose exec api node -e "console.log(require('./package.json').version)"`).
-- Kein `v*` Git-Tag (bestehende Regel): `v0.4.120` in der Meldung bezeichnet
-  die **package.json-Version** des Commits, nicht einen Tag.
-
-- `Build-Status` wird **nie** ohne die Verifikation aus dem Build-&-Deployment-
-  Abschnitt gefüllt. Ohne den 2-Minuten-Delay + `gh run watch` auf
-  `completed success` gilt der Build als `pending verification` — nicht als
-  Erfolg. Ein gecrashter Build wird als `FAILED (<conclusion>)` gemeldet, mit
-  Ursache aus `gh run view <id> --log-failed`, und **nicht** durch einen
-  weiteren Commit kaschiert, sondern offen benannt.
-- Ein `push` allein ist **nie** ein Erfolgsbeleg. Wer `pushed` meldet, ohne
-  `Build-Status: verified success` (oder `not pushed`) anzugeben, hat gegen
-  diese Regel verstoßen.
-- Der Agent committed und pusht **nur Dateien, die im aktuellen Auftrag
-  geändert oder angelegt wurden**. Dateien mit Pre-existing-Modifikationen
-  (z. B. aus einer früheren, nicht abgeschlossenen Sitzung) werden **nicht
-  mitgenommen** — sie werden explizit aufgelistet und der User entscheidet.
-- Prettier-/`lint:fix`-Auto-Formatierungen in **nicht angefassten Dateien**
-  werden mit committet, wenn sie im selben Commit-Lauf anfallen — sonst
-  verwirft der Agent sie (`git restore --staged`).
-- Untracked Files, die nicht zum aktuellen Auftrag gehören, bleiben
-  untracked; der Agent weist explizit darauf hin.
-- Nach dem Push bestätigt der Agent die Remote-SHA (`git rev-parse
-  origin/<branch>`) und nennt sie in der Abschluss-Antwort.
-- Wird der Auftrag ohne Push abgeschlossen (z. B. weil der User keinen
-  Push angefordert hat, oder weil er fehlgeschlagen ist), sagt der Agent
-  das **explizit** — Stillschweigen ist nicht zulässig.
-
-## End-of-Run Workflow (jeder Lauf)
-
-Am Ende **jedes** Laufs, in dem Code geändert wurde, gilt folgende
-verbindliche Reihenfolge:
-
-1. **Commit** — nur Dateien, die im aktuellen Auftrag geändert oder
-   angelegt wurden (Conventional Commits, Husky-Hooks beachten).
-2. **Push** — `git push origin <branch>`.
-3. **Remote-SHA prüfen** — `git rev-parse origin/<branch>` muss
-   `git rev-parse HEAD` entsprechen.
-4. **Pflicht-Delay 2 Minuten** — in dieser Zeit wird kein Build-Status
-   abgefragt und kein Erfolg behauptet (der CI-Workflow braucht Zeit,
-   bis der Run in der GitHub-UI existiert).
-5. **Build verifizieren** — `gh run list` / `gh run watch <id> --exit-status`
-   auf `completed success` warten. Steht dort
-   `failure|cancelled|timed_out|startup_failure`, ist der Build
-   **gecrasht**: Ursache mit `gh run view <id> --log-failed` melden und
-   **keinen** Erfolg verbuchen.
-6. **Erfolgsmeldung** — erst nach verifiziertem `completed success` wird
-   Erfolg verbucht und ein Deploy empfohlen. Die Meldung enthält zwingend
-   den Abschluss-Status inkl. `Version:` (Version des gepushten Commits,
-   via `git show <sha>:package.json` gelesen — siehe *Finetuning-Runden —
-   Abschluss-Status*).
-   Ohne Schritt 5 gilt der Build als `pending verification`, nicht als
-   Erfolg.
-
-Ein `push` allein ist **nie** ein Erfolgsbeleg.
+- `Version` ist die Version **im Commit** (`git show <sha>:package.json` und
+  `git show <sha>:server/package.json`, beide identisch), nicht die des
+  Arbeitsbaums vor dem Commit. Es gibt kein `v*`-Git-Tag; die Version steckt
+  in `package.json` und als Image-Tag `:v<version>`.
+- Ein `push` allein ist **nie** ein Erfolgsbeleg. Ohne verifizierten
+  `completed success` heißt der Status `pending verification`.
+- Wird ohne Push oder ohne Merge abgeschlossen, sagt der Agent das explizit.
 
 ## Security
 
