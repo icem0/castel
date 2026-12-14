@@ -237,3 +237,72 @@ describe('resolvePush — Einstellung kommissionen', () => {
     expect(captured.updates).toHaveLength(0)
   })
 })
+
+function angepinntPayload(value: string, userId: string | null = null) {
+  return {
+    op: 'update' as const,
+    entity: 'einstellung' as const,
+    payload: {
+      key: 'kommissionenAngepinnt' as const,
+      userId,
+      value,
+      geaendertAm: '2026-10-15T10:00:00.000Z',
+    },
+  }
+}
+
+describe('resolvePush — Einstellung kommissionenAngepinnt', () => {
+  it('Admins dürfen Kommissionen anpinnen', async () => {
+    const captured: Captured = { inserts: [], updates: [] }
+    const result = await resolvePush(
+      makeMockDb(captured),
+      [angepinntPayload('["Projekt Müller"]')],
+      'u1',
+      'admin',
+    )
+    expect(result.errors).toHaveLength(0)
+    const inserts = captured.inserts.filter((row) => row['key'] === 'kommissionenAngepinnt')
+    expect(inserts).toHaveLength(1)
+    expect(inserts[0]).toMatchObject({
+      key: 'kommissionenAngepinnt',
+      userId: null,
+      value: '["Projekt Müller"]',
+    })
+  })
+
+  it('normale User dürfen nicht anpinnen', async () => {
+    const captured: Captured = { inserts: [], updates: [] }
+    const result = await resolvePush(
+      makeMockDb(captured),
+      [angepinntPayload('["Projekt Müller"]')],
+      'u1',
+      'user',
+    )
+    expect(result.errors.length).toBeGreaterThan(0)
+    expect(captured.inserts.filter((row) => row['key'] === 'kommissionenAngepinnt')).toHaveLength(0)
+  })
+
+  it('lehnt einen User-Slot ab', async () => {
+    const captured: Captured = { inserts: [], updates: [] }
+    const result = await resolvePush(
+      makeMockDb(captured),
+      [angepinntPayload('["Projekt Müller"]', 'u1')],
+      'u1',
+      'admin',
+    )
+    expect(result.errors.length).toBeGreaterThan(0)
+    expect(captured.inserts.filter((row) => row['key'] === 'kommissionenAngepinnt')).toHaveLength(0)
+  })
+
+  it('lehnt einen kaputten Wert ab', async () => {
+    const captured: Captured = { inserts: [], updates: [] }
+    const result = await resolvePush(
+      makeMockDb(captured),
+      [angepinntPayload('{"a":1}')],
+      'u1',
+      'admin',
+    )
+    expect(result.errors.length).toBeGreaterThan(0)
+    expect(captured.inserts.filter((row) => row['key'] === 'kommissionenAngepinnt')).toHaveLength(0)
+  })
+})

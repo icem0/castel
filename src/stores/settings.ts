@@ -67,6 +67,8 @@ export interface Settings {
   akkutauschAktiv: boolean
   /** Konfigurierbare Liste der Kommissionen/Projekte (Reihenfolge wie angelegt). */
   kommissionen: string[]
+  /** Pinned commissions: listed first in the booking form (global). */
+  kommissionenAngepinnt: string[]
   /** Firmenzeichen, nur von Admins konfigurierbar. */
   companyName: string
   /** Barcode-Format für die Artikel-Detail-Ansicht (nur Admins). */
@@ -156,6 +158,7 @@ const DEFAULTS: Settings = {
   akkuTypen: [],
   akkutauschAktiv: false,
   kommissionen: [],
+  kommissionenAngepinnt: [],
   companyName: '',
   barcodeTyp: 'CODE128',
   inventurStichtag: null,
@@ -176,6 +179,7 @@ const GLOBAL_KEYS = new Set<string>([
   'akkuTypen',
   'akkutauschAktiv',
   'kommissionen',
+  'kommissionenAngepinnt',
   'companyName',
   'barcodeTyp',
   'erscheinung',
@@ -256,6 +260,19 @@ function fromRows(rows: Einstellung[], currentUserId: string | null, istAdmin: b
       }
     } catch {
       // bewusst ignorieren → Defaults
+    }
+  }
+
+  let kommissionenAngepinnt: string[] = DEFAULTS.kommissionenAngepinnt
+  const angepinntRow = byKey.get('kommissionenAngepinnt')
+  if (angepinntRow) {
+    try {
+      const parsed: unknown = JSON.parse(angepinntRow.value)
+      if (Array.isArray(parsed) && parsed.every((x): x is string => typeof x === 'string')) {
+        kommissionenAngepinnt = parsed
+      }
+    } catch {
+      // deliberately ignored → defaults
     }
   }
 
@@ -356,6 +373,7 @@ function fromRows(rows: Einstellung[], currentUserId: string | null, istAdmin: b
     akkuTypen,
     akkutauschAktiv,
     kommissionen,
+    kommissionenAngepinnt,
     companyName,
     barcodeTyp,
     inventurStichtag,
@@ -507,6 +525,11 @@ export const useSettingsStore = defineStore('settings', () => {
     await setKey('kommissionen', JSON.stringify(typen))
   }
 
+  /** Pins/unpins commissions (global, needs `stammdaten.verwalten`). */
+  async function setKommissionenAngepinnt(namen: string[]): Promise<void> {
+    await setKey('kommissionenAngepinnt', JSON.stringify(namen))
+  }
+
   async function setBarcodeTyp(typ: BarcodeTyp): Promise<void> {
     await setKey('barcodeTyp', typ)
   }
@@ -578,6 +601,7 @@ export const useSettingsStore = defineStore('settings', () => {
     setAkkuTypen,
     setAkkutauschAktiv,
     setKommissionen,
+    setKommissionenAngepinnt,
     setBarcodeTyp,
     setOnboardingSeen,
     setFirstLoginDone,

@@ -1279,7 +1279,7 @@ export default {
     },
     kommissionen: {
       h1: 'Kommissionen',
-      hint: 'Reihenfolge = Anzeige-Reihenfolge. Kommissionen erscheinen im Buchungsformular als Auswahl — dort kann jeder User eine neue Kommission anlegen. Sortieren und Entfernen bleiben Admin-Sache.',
+      hint: 'Kommissionen erscheinen im Buchungsformular als Auswahl — dort kann jeder User eine neue Kommission anlegen. Angepinnte Kommissionen (z. B. die, die gerade in Arbeit sind) stehen dort oben, danach alle übrigen, jeweils alphabetisch. Anpinnen und Entfernen bleiben Admin-Sache.',
       neueKommission: 'Neue Kommission',
       hinzufuegen: 'Hinzufügen',
       konfigurierte: 'Konfigurierte Kommissionen',
@@ -1291,10 +1291,9 @@ export default {
       entfernenGenutzt:
         'Kommission wird noch in Buchungen verwendet – erst zuordnen oder stornieren',
       entfernen: 'Entfernen',
-      nachOben: 'nach oben',
-      nachUnten: 'nach unten',
-      istOben: 'ist oben',
-      istUnten: 'ist unten',
+      anpinnen: 'Anpinnen',
+      abpinnen: 'Abpinnen',
+      angepinnt: 'angepinnt',
       speicherStatus: 'gespeichert',
       fehlerLeer: 'Name darf nicht leer sein.',
       fehlerDuplikat: 'ist bereits in der Liste.',
@@ -1403,6 +1402,8 @@ export default {
       restoreErgebnis: 'Eingespielt: Dump {dump}, {fotos} Fotos, {datanorm} DATANORM-Dateien.',
       adminWiederhergestellt:
         'Dein eigenes Admin-Konto war im Backup nicht enthalten und wurde wiederhergestellt.',
+      migrationenNachgezogen:
+        'Das Backup stammt aus einer älteren Version und wurde auf den aktuellen Stand gebracht ({anzahl} Datenbank-Anpassungen).',
       uploadH2: 'Backup aus Datei einspielen',
       uploadHinweis:
         'Lade ein zuvor heruntergeladenes Backup-ZIP hoch (Notfall-Weg, z. B. wenn der Server neu aufgesetzt wurde). Die Datei bleibt im Backup-Ordner und kann später erneut eingespielt werden.',

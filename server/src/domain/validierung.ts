@@ -225,6 +225,7 @@ export const EINSTELLUNG_KEYS = [
   'akkuTypen',
   'akkutauschAktiv',
   'kommissionen',
+  'kommissionenAngepinnt',
   'companyName',
   'erscheinung',
   'barcodeTyp',

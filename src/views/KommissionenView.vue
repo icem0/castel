@@ -7,13 +7,16 @@ import InfoHint from '../components/InfoHint.vue'
 //         distinct(projekt) aus `buchungen` (für historische Werte, die
 //         nicht mehr in der Liste stehen — analog zu useArtikelTypen).
 //
-// Reihenfolge = Anzeige-Reihenfolge. Wird als freier Text in der
-// Buchungsmaske (`Buchung.projekt`) verwendet.
+// Used as free text in the booking form (`Buchung.projekt`). Commissions
+// can be pinned (`einstellungen.kommissionenAngepinnt`): the booking
+// dropdown lists pinned ones first, then all others, both alphabetical —
+// this page uses the same order.
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '../stores/settings'
 import { useBuchungStore } from '../stores/buchung'
+import { sortiereKommissionen } from '../composables/useKommissionen'
 
 const { t } = useI18n()
 const settings = useSettingsStore()
@@ -42,6 +45,25 @@ watch(
   },
   { immediate: true },
 )
+
+const angepinnt = computed<string[]>(() => settings.settings.kommissionenAngepinnt)
+
+/** Configured commissions in display order (pinned first, then alphabetical). */
+const anzeigeListe = computed<string[]>(() =>
+  sortiereKommissionen(lokaleListe.value, angepinnt.value),
+)
+
+function istAngepinnt(name: string): boolean {
+  return angepinnt.value.includes(name)
+}
+
+async function pinUmschalten(name: string): Promise<void> {
+  const neu = istAngepinnt(name)
+    ? angepinnt.value.filter((x) => x !== name)
+    : [...angepinnt.value, name]
+  await settings.setKommissionenAngepinnt(neu)
+  statusZeigen()
+}
 
 const verwendungen = computed<KommissionVerwendung[]>(() => {
   const konfiguriert = settings.settings.kommissionen
@@ -84,32 +106,10 @@ function entfernen(name: string): void {
   if (eintrag && eintrag.anzahl > 0) return
   lokaleListe.value = lokaleListe.value.filter((x) => x !== name)
   void speichern()
-}
-
-function hoch(name: string): void {
-  const idx = lokaleListe.value.indexOf(name)
-  if (idx <= 0) return
-  const liste = [...lokaleListe.value]
-  const vorher = liste[idx - 1]
-  const aktuell = liste[idx]
-  if (!vorher || !aktuell) return
-  liste[idx - 1] = aktuell
-  liste[idx] = vorher
-  lokaleListe.value = liste
-  void speichern()
-}
-
-function runter(name: string): void {
-  const idx = lokaleListe.value.indexOf(name)
-  if (idx < 0 || idx >= lokaleListe.value.length - 1) return
-  const liste = [...lokaleListe.value]
-  const nachher = liste[idx + 1]
-  const aktuell = liste[idx]
-  if (!nachher || !aktuell) return
-  liste[idx] = nachher
-  liste[idx + 1] = aktuell
-  lokaleListe.value = liste
-  void speichern()
+  // A removed commission must not stay pinned.
+  if (istAngepinnt(name)) {
+    void settings.setKommissionenAngepinnt(angepinnt.value.filter((x) => x !== name))
+  }
 }
 
 function uebernehmen(name: string): void {
@@ -120,6 +120,10 @@ function uebernehmen(name: string): void {
 
 async function speichern(): Promise<void> {
   await settings.setKommissionen(lokaleListe.value)
+  statusZeigen()
+}
+
+function statusZeigen(): void {
   speicherStatus.value = t('view.kommissionen.speicherStatus')
   if (statusTimer !== null) clearTimeout(statusTimer)
   statusTimer = setTimeout(() => {
@@ -169,31 +173,33 @@ onBeforeUnmount(() => {
 
     <h3>{{ t('view.kommissionen.konfigurierte') }}</h3>
     <ul v-if="lokaleListe.length > 0" class="kommission-list">
-      <li v-for="(name, idx) in lokaleListe" :key="name" class="card row">
-        <span class="row-title">{{ name }}</span>
+      <li
+        v-for="name in anzeigeListe"
+        :key="name"
+        class="card row"
+        :class="{ angepinnt: istAngepinnt(name) }"
+      >
+        <span class="row-title">
+          <AppIcon v-if="istAngepinnt(name)" name="pin" class="pin-marke" />
+          {{ name }}
+        </span>
         <span class="row-meta">
           {{ anzahlLabel(verwendungen.find((x) => x.name === name)?.anzahl ?? 0) }}
         </span>
         <span class="row-actions">
           <button
             type="button"
-            :disabled="idx === 0"
-            :title="idx === 0 ? t('view.kommissionen.istOben') : t('view.kommissionen.nachOben')"
-            @click="hoch(name)"
-          >
-            <AppIcon name="pfeilHoch" />
-          </button>
-          <button
-            type="button"
-            :disabled="idx === lokaleListe.length - 1"
+            class="pin-knopf"
+            :aria-pressed="istAngepinnt(name)"
             :title="
-              idx === lokaleListe.length - 1
-                ? t('view.kommissionen.istUnten')
-                : t('view.kommissionen.nachUnten')
+              istAngepinnt(name) ? t('view.kommissionen.abpinnen') : t('view.kommissionen.anpinnen')
             "
-            @click="runter(name)"
+            @click="pinUmschalten(name)"
           >
-            <AppIcon name="pfeilRunter" />
+            <AppIcon name="pin" />
+            {{
+              istAngepinnt(name) ? t('view.kommissionen.abpinnen') : t('view.kommissionen.anpinnen')
+            }}
           </button>
           <button
             type="button"
@@ -269,6 +275,14 @@ onBeforeUnmount(() => {
 .row-title {
   font-weight: 600;
   color: var(--text-strong);
+}
+
+.row-title .pin-marke {
+  color: var(--accent-text);
+}
+
+.row.angepinnt {
+  border-color: var(--accent);
 }
 
 .row-meta {

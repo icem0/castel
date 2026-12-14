@@ -2,7 +2,9 @@
 // Dropdown for the commission (Kommission) of a booking.
 //
 // Shows the commissions from the global `kommissionen` setting plus
-// orphaned names that are only used in existing bookings. Every user can
+// orphaned names that are only used in existing bookings. Pinned commissions
+// (`kommissionenAngepinnt`) come first, then all others — both alphabetical,
+// as one continuous list. Every user can
 // add a new commission right here — the server merges the contribution into
 // the global list (union); removing entries stays exclusive to the admin.
 //
@@ -18,6 +20,7 @@ import {
 } from '../composables/useKommissionen'
 import { normalisiereKommission } from '../domain/kommission-scan'
 import KommissionKameraScan from '../components/KommissionKameraScan.vue'
+import AppIcon from '../components/AppIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -37,7 +40,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { optionen, hinzufuegen } = useKommissionen()
+const { optionen, hinzufuegen, istAngepinnt } = useKommissionen()
 
 const neuerName = ref('')
 const fehler = ref('')
@@ -76,9 +79,9 @@ const treffer = computed<string[]>(() => {
  * First entry clears the selection, then the live-filtered commissions.
  * Keeping the clear entry in the same list preserves the old "" option.
  */
-const eintraege = computed<Array<{ wert: string; text: string }>>(() => [
-  { wert: '', text: t('view.kommission.keineAuswahl') },
-  ...treffer.value.map((name) => ({ wert: name, text: name })),
+const eintraege = computed<Array<{ wert: string; text: string; angepinnt: boolean }>>(() => [
+  { wert: '', text: t('view.kommission.keineAuswahl'), angepinnt: false },
+  ...treffer.value.map((name) => ({ wert: name, text: name, angepinnt: istAngepinnt(name) })),
 ])
 
 function oeffnen(): void {
@@ -249,11 +252,18 @@ async function anlegen(): Promise<void> {
             aktiv: idx === highlightIndex,
             gewaehlt: eintrag.wert === modelValue,
             'leer-option': eintrag.wert === '',
+            angepinnt: eintrag.angepinnt,
           }"
           @mousedown.prevent="auswaehlen(eintrag.wert)"
           @mouseenter="highlightIndex = idx"
         >
-          {{ eintrag.text }}
+          <span class="eintrag-text">{{ eintrag.text }}</span>
+          <AppIcon
+            v-if="eintrag.angepinnt"
+            name="pin"
+            class="pin-marke"
+            :label="t('view.kommissionen.angepinnt')"
+          />
         </li>
         <li v-if="suche.trim() !== '' && treffer.length === 0" class="kein-treffer">
           {{ t('view.kommission.keinTreffer') }}
@@ -390,6 +400,21 @@ async function anlegen(): Promise<void> {
   padding: 0.45rem 0.7rem;
   cursor: pointer;
   font-size: 0.95rem;
+}
+
+.treffer-liste li.angepinnt {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.treffer-liste li .eintrag-text {
+  flex: 1 1 auto;
+}
+
+.treffer-liste li .pin-marke {
+  flex: 0 0 auto;
+  color: var(--accent-text);
 }
 
 .treffer-liste li.aktiv {
