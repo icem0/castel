@@ -12,11 +12,16 @@ const i18n = createI18n({ legacy: false, locale: 'de-DE', messages: { 'de-DE': d
 function zustand(konfiguriert: boolean) {
   return {
     smtp: {
+      quelle: 'ui',
+      aktiv: konfiguriert,
       konfiguriert,
       host: konfiguriert ? 'smtp.example.com' : null,
       port: 587,
+      benutzer: '',
       absender: 'castel@example.com',
       sammelStunde: 7,
+      passwortGesetzt: false,
+      passwortUnlesbar: false,
     },
     einstellung: { modus: 'taeglich', empfaenger: [] },
     empfaenger: ['admin@example.com'],
@@ -31,7 +36,7 @@ describe('MindestbestandMail', () => {
     apiFetch.mockResolvedValue(zustand(false))
     const w = mount(MindestbestandMail, { global: { plugins: [i18n] } })
     await flushPromises()
-    expect(w.get('[data-test="mail-aus"]').text()).toContain('MAIL_ENABLED')
+    expect(w.get('[data-test="mail-aus"]').text()).toContain('Mailserver')
     expect(w.get('[data-test="mail-test"]').attributes('disabled')).toBeDefined()
   })
 

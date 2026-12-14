@@ -19,6 +19,8 @@ export const INTERN_EINSTELLUNGS_KEYS: readonly string[] = [
   'mail.mindestbestand',
   'mail.letzterVersand',
   'mail.digestSlot',
+  // SMTP access incl. encrypted password: server only, never to clients.
+  'mail.smtp',
   'server.restoreEpoch',
   'server.updateState',
   'inventur.sichtbarAb',
