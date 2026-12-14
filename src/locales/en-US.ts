@@ -1320,6 +1320,8 @@ export default {
       restoreErgebnis: 'Restored: dump {dump}, {fotos} photos, {datanorm} DATANORM files.',
       adminWiederhergestellt:
         'Your own admin account was not contained in the backup and has been restored.',
+      migrationenNachgezogen:
+        'The backup came from an older version and was brought up to date ({anzahl} database updates).',
       uploadH2: 'Restore a backup from a file',
       uploadHinweis:
         'Upload a previously downloaded backup ZIP (emergency path, e.g. after the server was set up from scratch). The file stays in the backup folder and can be restored again later.',

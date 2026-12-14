@@ -10,11 +10,13 @@
 //   - baueBackupZip lehnt ab, wenn pg_dump fehlschlaegt oder 0 Bytes liefert.
 //   - restoreAusZip lehnt leere/beschaedigte Dumps ab, BEVOR pg_restore laeuft.
 //   - restoreAusZip wertet den pg_restore-Exit-Code aus (jeder != 0 = Fehler).
+//   - restoreAusZip ersetzt die DB atomar (psql --single-transaction) und
+//     springt auf die Sicherungskopie zurueck, wenn die Migrationen scheitern.
 //   - listeBackups erkennt ZIPs mit leerem Dump (dumpOk: false).
 
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { EventEmitter } from 'node:events'
-import { createWriteStream } from 'node:fs'
+import { createWriteStream, writeFileSync } from 'node:fs'
 import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,7 +27,25 @@ const mocks = vi.hoisted(() => ({
   pgRestore: {
     code: 0 as number | null,
     stderr: '',
+    // SQL written for `pg_restore -f <file>` (with the CVE-2025-8714 guard).
+    sql: '\\restrict testkey\nSELECT 1;\n\\unrestrict testkey\n',
     calls: [] as string[][],
+  },
+  psql: {
+    // Exit codes per call, in order; missing entries mean 0.
+    codes: [] as (number | null)[],
+    stderr: '',
+    calls: [] as string[][],
+  },
+  pgDump: {
+    code: 0 as number | null,
+    stderr: '',
+    calls: [] as string[][],
+  },
+  migriere: {
+    fehler: null as Error | null,
+    angewandt: [] as string[],
+    calls: 0,
   },
   cp: {
     // null = echtes cp verwenden. Ein gesetzter Code simuliert einen
@@ -63,7 +83,18 @@ vi.mock('node:child_process', async (importOriginal) => {
     spawn: (cmd: string, args: string[], opts?: unknown) => {
       if (cmd === 'pg_restore') {
         mocks.pgRestore.calls.push(args)
+        const f = args.indexOf('-f')
+        if (f >= 0 && mocks.pgRestore.code === 0) writeFileSync(args[f + 1] ?? '', mocks.pgRestore.sql)
         return fakeChild(mocks.pgRestore.code, mocks.pgRestore.stderr)
+      }
+      if (cmd === 'psql') {
+        const code = mocks.psql.codes[mocks.psql.calls.length] ?? 0
+        mocks.psql.calls.push(args)
+        return fakeChild(code, code === 0 ? '' : mocks.psql.stderr)
+      }
+      if (cmd === 'pg_dump') {
+        mocks.pgDump.calls.push(args)
+        return fakeChild(mocks.pgDump.code, mocks.pgDump.stderr)
       }
       if (cmd === 'cp' && mocks.cp.code !== null) {
         return fakeChild(mocks.cp.code, mocks.cp.stderr)
@@ -72,6 +103,34 @@ vi.mock('node:child_process', async (importOriginal) => {
     },
   }
 })
+
+// The migration runner needs a real DB; the restore only sees its result.
+vi.mock('../../db/migrator.js', () => ({
+  migriereDatenbank: async () => {
+    mocks.migriere.calls++
+    if (mocks.migriere.fehler) throw mocks.migriere.fehler
+    return { ordner: 'test', gesamt: 0, angewandt: mocks.migriere.angewandt }
+  },
+}))
+
+/** Resets every spawn/migration mock to "all succeeds". */
+function resetMocks(): void {
+  mocks.pgRestore.code = 0
+  mocks.pgRestore.stderr = ''
+  mocks.pgRestore.calls = []
+  mocks.pgRestore.sql = '\\restrict testkey\nSELECT 1;\n\\unrestrict testkey\n'
+  mocks.psql.codes = []
+  mocks.psql.stderr = ''
+  mocks.psql.calls = []
+  mocks.pgDump.code = 0
+  mocks.pgDump.stderr = ''
+  mocks.pgDump.calls = []
+  mocks.migriere.fehler = null
+  mocks.migriere.angewandt = []
+  mocks.migriere.calls = 0
+  mocks.cp.code = null
+  mocks.cp.stderr = ''
+}
 
 /**
  * FOTOS_DIR/DATANORM_DIR auf Temp-Verzeichnisse umbiegen — der Restore
@@ -86,6 +145,7 @@ await mkdir(fotosDir, { recursive: true })
 await mkdir(datanormDir, { recursive: true })
 process.env['FOTOS_DIR'] = fotosDir
 process.env['DATANORM_DIR'] = datanormDir
+process.env['BACKUP_DIR'] = join(tempRoot, 'backups')
 
 const {
   baueBackupZip,
@@ -94,6 +154,7 @@ const {
   leseManifestAusZip,
   listeBackups,
   pruefeZipSignatur,
+  psqlFehler,
   restoreAusZip,
 } = await import('../backup.js')
 type PgDumpHandle = import('../backup.js').PgDumpHandle
@@ -263,11 +324,7 @@ async function zipListing(pfad: string): Promise<string> {
 
 describe('restoreAusZip', () => {
   beforeEach(async () => {
-    mocks.pgRestore.code = 0
-    mocks.pgRestore.stderr = ''
-    mocks.pgRestore.calls = []
-    mocks.cp.code = null
-    mocks.cp.stderr = ''
+    resetMocks()
     // Zielverzeichnisse leeren — der Restore ersetzt ihren Inhalt, und die
     // Tests teilen sich FOTOS_DIR/DATANORM_DIR.
     await rm(fotosDir, { recursive: true, force: true })
@@ -383,11 +440,7 @@ describe('restoreAusZip', () => {
 
 describe('Restore-Härtung', () => {
   beforeEach(async () => {
-    mocks.pgRestore.code = 0
-    mocks.pgRestore.stderr = ''
-    mocks.pgRestore.calls = []
-    mocks.cp.code = null
-    mocks.cp.stderr = ''
+    resetMocks()
     await rm(fotosDir, { recursive: true, force: true })
     await rm(datanormDir, { recursive: true, force: true })
     await mkdir(fotosDir, { recursive: true })
@@ -450,6 +503,109 @@ describe('Restore-Härtung', () => {
     const result = await restoreAusZip(zip, 'postgres://x/y', { serverMajor: 16 })
     expect(result.dumpBytes).toBe(Buffer.byteLength('PGDMP-testdump'))
     expect(mocks.pgRestore.calls).toHaveLength(1)
+  })
+})
+
+describe('Restore: atomarer Austausch und Migrationen', () => {
+  beforeEach(async () => {
+    resetMocks()
+    await rm(fotosDir, { recursive: true, force: true })
+    await rm(datanormDir, { recursive: true, force: true })
+    await mkdir(fotosDir, { recursive: true })
+    await mkdir(datanormDir, { recursive: true })
+  })
+
+  const dumpZip = () =>
+    baueZip({ 'manifest.json': MANIFEST, 'dump.pgdump': Buffer.from('PGDMP-testdump') })
+
+  it('leert das Schema und spielt den Dump in EINER Transaktion ein, danach die Migrationen', async () => {
+    // Regression: `pg_restore --clean` scheiterte an Fremdschluesseln neuerer
+    // Tabellen, die im alten Dump fehlen (standorte_pkey).
+    mocks.migriere.angewandt = ['0033_inventur_tabellen', '0034_inventur_bestand']
+    const result = await restoreAusZip(await dumpZip(), 'postgres://x/y')
+
+    expect(mocks.pgRestore.calls).toHaveLength(1)
+    expect(mocks.pgRestore.calls[0]).not.toContain('--clean')
+    expect(mocks.pgRestore.calls[0]).toContain('-f')
+    expect(mocks.pgDump.calls).toHaveLength(1)
+    expect(mocks.psql.calls).toHaveLength(1)
+    expect(mocks.psql.calls[0]).toContain('--single-transaction')
+    expect(mocks.psql.calls[0]).toContain('ON_ERROR_STOP=1')
+    expect(mocks.migriere.calls).toBe(1)
+    expect(result.migrationenNachgezogen).toEqual([
+      '0033_inventur_tabellen',
+      '0034_inventur_bestand',
+    ])
+  })
+
+  it('meldet einen fehlgeschlagenen Austausch verstaendlich und laesst die DB unveraendert', async () => {
+    mocks.psql.codes = [3]
+    mocks.psql.stderr =
+      'psql:/tmp/x/restore.sql:120: ERROR:  relation "foo" already exists\n'
+    let epoche = false
+    await expect(
+      restoreAusZip(await dumpZip(), 'postgres://x/y', {
+        onDumpEingespielt: async () => {
+          epoche = true
+        },
+      }),
+    ).rejects.toThrow(/relation "foo" already exists.*Datenbank ist unverändert/s)
+    expect(mocks.migriere.calls).toBe(0)
+    expect(epoche).toBe(false)
+  })
+
+  it('fuehrt kein SQL ohne \\restrict-Schutz aus (pg_restore zu alt)', async () => {
+    mocks.pgRestore.sql = 'SELECT 1;\n'
+    await expect(restoreAusZip(await dumpZip(), 'postgres://x/y')).rejects.toThrow(/zu alt/)
+    expect(mocks.pgDump.calls).toHaveLength(0)
+    expect(mocks.psql.calls).toHaveLength(0)
+  })
+
+  it('startet nicht, wenn die Sicherungskopie scheitert', async () => {
+    mocks.pgDump.code = 1
+    mocks.pgDump.stderr = 'pg_dump: error: connection refused'
+    await expect(restoreAusZip(await dumpZip(), 'postgres://x/y')).rejects.toThrow(
+      /Sicherungskopie.*Restore wurde nicht gestartet/s,
+    )
+    expect(mocks.psql.calls).toHaveLength(0)
+  })
+
+  it('springt auf die Sicherungskopie zurueck, wenn die Migrationen scheitern', async () => {
+    mocks.migriere.fehler = new Error('Migration 0033_inventur_tabellen fehlgeschlagen: kaputt')
+    let epoche = false
+    await expect(
+      restoreAusZip(await dumpZip(), 'postgres://x/y', {
+        onDumpEingespielt: async () => {
+          epoche = true
+        },
+      }),
+    ).rejects.toThrow(/0033_inventur_tabellen.*vorherige Datenbank-Stand wurde wiederhergestellt/s)
+    // Backup load + rollback load, the second one from the safety copy.
+    expect(mocks.psql.calls).toHaveLength(2)
+    expect(mocks.pgRestore.calls[1]?.at(-1)).toMatch(/vor-restore\.pgdump$/)
+    // Nothing was replaced in the end: clients must not reset.
+    expect(epoche).toBe(false)
+  })
+
+  it('meldet deutlich, wenn auch der Ruecksprung scheitert', async () => {
+    mocks.migriere.fehler = new Error('Migration X fehlgeschlagen')
+    mocks.psql.codes = [0, 3]
+    mocks.psql.stderr = 'psql: ERROR:  disk full'
+    await expect(restoreAusZip(await dumpZip(), 'postgres://x/y')).rejects.toThrow(
+      /Auch das Zurücksetzen.*Sicherungskopie des vorherigen Stands liegt unter/s,
+    )
+  })
+
+  it('psqlFehler zieht die Ursache aus der Ausgabe und erklaert Lock-Timeouts', () => {
+    expect(
+      psqlFehler(
+        'psql:a.sql:3: NOTICE:  x\npsql:a.sql:4: ERROR:  cannot drop constraint p\nDETAIL:  constraint f depends on p\n',
+      ),
+    ).toBe('cannot drop constraint p (constraint f depends on p)')
+    expect(psqlFehler('psql:a.sql:2: ERROR:  canceling statement due to lock timeout')).toMatch(
+      /erneut versuchen/,
+    )
+    expect(psqlFehler('')).toBe('psql ohne Ausgabe')
   })
 })
 

@@ -66,6 +66,8 @@ interface RestoreErgebnis {
   datanormDateien: number
   /** true = das eigene Admin-Konto musste wiederhergestellt werden. */
   userWiederhergestellt: boolean
+  /** Migrations applied to lift an older backup (missing from older APIs). */
+  migrationenNachgezogen?: string[]
   restoreEpoch: string | null
 }
 
@@ -633,6 +635,16 @@ const settingsDirty = ref(false)
         <span v-if="restoreJob.result.userWiederhergestellt">
           {{ t('view.backup.adminWiederhergestellt') }}
         </span>
+        <template v-if="restoreJob.result.migrationenNachgezogen?.length">
+          <br />
+          <span>
+            {{
+              t('view.backup.migrationenNachgezogen', {
+                anzahl: restoreJob.result.migrationenNachgezogen.length,
+              })
+            }}
+          </span>
+        </template>
       </div>
     </div>
 

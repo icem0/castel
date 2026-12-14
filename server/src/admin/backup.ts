@@ -17,7 +17,17 @@
 
 import { spawn, spawnSync } from 'node:child_process'
 import { createReadStream, createWriteStream, statSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, open, readFile, readdir, rename, rm } from 'node:fs/promises'
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable, Transform, Writable } from 'node:stream'
@@ -27,6 +37,7 @@ import { getClient, getDb } from '../db/client.js'
 import { buchungen, einstellungen, users } from '../db/schema.js'
 import { normalisiereRollen, type Rolle } from '../domain/rollen.js'
 import { config } from '../config/config.js'
+import { migriereDatenbank, type MigrationsErgebnis } from '../db/migrator.js'
 
 const FORCE_SYNC_KEY = 'sync.forceAt'
 
@@ -610,6 +621,11 @@ export interface RestoreErgebnis {
    * Restore ausgesperrt).
    */
   userWiederhergestellt: boolean
+  /**
+   * Migrations applied after loading the dump: an older backup is lifted to
+   * the current schema. Empty if the backup already had the current schema.
+   */
+  migrationenNachgezogen: string[]
 }
 
 /**
@@ -632,7 +648,7 @@ export interface BewahrterUser {
 
 export interface RestoreOptionen {
   /**
-   * Wird aufgerufen, SOBALD `pg_restore` erfolgreich war — also genau dann,
+   * Wird aufgerufen, SOBALD Dump und Migrationen erfolgreich waren — also genau dann,
    * wenn die Datenbank tatsaechlich ersetzt ist. Der Restore-Epoche-Marker
    * gehoert dorthin: bricht der Restore danach beim Kopieren der Fotos ab,
    * ist die DB bereits ersetzt, die Clients muessen die Ersetzung aber
@@ -650,6 +666,11 @@ export interface RestoreOptionen {
    * (und der Unit-Test ohne DB auskommt). null = unbekannt.
    */
   serverMajor?: number | null
+  /**
+   * Lifts the freshly loaded dump to the current schema. Injectable for the
+   * unit tests; defaults to the hash based migration runner.
+   */
+  migriere?: (databaseUrl: string) => Promise<MigrationsErgebnis>
 }
 
 /**
@@ -709,7 +730,9 @@ export function backupStamp(createdAt: string | null): string {
 }
 
 /**
- * Spielt ein Backup-ZIP ein: entpackt in tmpdir, ruft pg_restore,
+ * Spielt ein Backup-ZIP ein: entpackt in tmpdir, ersetzt die DB atomar
+ * (siehe `ersetzeDatenbank`: Schema leeren + Dump in einer Transaktion,
+ * danach Migrationen, bei Fehlschlag zurueck auf die Sicherungskopie),
  * ersetzt Fotos (FOTOS_DIR) und DATANORM-Kataloge (DATANORM_DIR).
  *
  * Ersetzen statt Mergen: der Restore-Stand ist die Source of Truth. Beim
@@ -741,12 +764,12 @@ export async function restoreAusZip(
     await pruefeDumpVersion(manifest, opts?.serverMajor ?? null)
     const dumpPath = join(tmp, 'dump.pgdump')
     const dumpBytes = await pruefeDump(dumpPath)
-    await spieleDumpEin(dumpPath, databaseUrl)
-    // Die DB ist jetzt ersetzt. Ab hier MUESSEN die Restore-Epoche und das
-    // Admin-Konto gesichert werden (ueber den Callback des Aufrufers bzw.
-    // die User-Wiederherstellung) — auch wenn der folgende Dateikopier-
-    // Schritt noch fehlschlaegt. Sonst wuerde der Admin ausgesperrt
-    // bleiben bzw. die Clients die Ersetzung nie bemerken.
+    const migriere = opts?.migriere ?? migriereDatenbank
+    const migrationenNachgezogen = await ersetzeDatenbank(dumpPath, databaseUrl, tmp, migriere)
+    // The DB is replaced and on the current schema now. From here on the
+    // restore epoch and the admin account MUST be secured (caller's
+    // callback, user restore), even if the following file copy step fails.
+    // Otherwise the admin stays locked out or the clients never notice.
     if (opts?.onDumpEingespielt) await opts.onDumpEingespielt()
     const userWiederhergestellt = opts?.bewahrterUser
       ? await stelleUserWiederHer(opts.bewahrterUser)
@@ -758,7 +781,13 @@ export async function restoreAusZip(
       config.DATANORM_DIR,
       'cp-datanorm',
     )
-    return { dumpBytes, fotoDateien, datanormDateien, userWiederhergestellt }
+    return {
+      dumpBytes,
+      fotoDateien,
+      datanormDateien,
+      userWiederhergestellt,
+      migrationenNachgezogen,
+    }
   } finally {
     // Aufraeumen bei Erfolg UND bei Fehlern — sonst bleiben die
     // entpackten Daten (inkl. Fotos) im Temp-Verzeichnis liegen.
@@ -920,7 +949,7 @@ async function leseManifest(tmp: string): Promise<BackupManifest> {
  * Dump (0 Bytes) oder ein fehlender PGDMP-Header bedeutet, dass das
  * Backup keinen verwertbaren Datenbank-Stand enthaelt. pg_restore
  * wuerde das erst mit "input file is too short" melden — nach dem
- * '--clean' hätten wir dann schon angefangen, die DB leerzuräumen.
+ * Leeren der Schemas haetten wir dann schon angefangen, die DB zu ersetzen.
  */
 async function pruefeDump(dumpPath: string): Promise<number> {
   let size: number
@@ -959,26 +988,203 @@ async function lieseDumpHeader(pfad: string): Promise<string> {
   }
 }
 
-/** Spielt den Dump ein. Jeder Exit-Code != 0 ist ein Fehler. */
-async function spieleDumpEin(dumpPath: string, databaseUrl: string): Promise<void> {
+/**
+ * SQL run in the same transaction right before the dump: empties the
+ * schemas the dump recreates. `pg_restore --clean` is not enough here: it
+ * only drops the objects that are IN the dump. A dump from an older version
+ * lacks the newer tables, and their foreign keys still reference e.g.
+ * `standorte_pkey`, so dropping that constraint failed ("other objects
+ * depend on it"). Dropping the whole schema takes every dependent object
+ * with it; the migrations recreate the newer objects afterwards.
+ */
+const SCHEMA_LEEREN_SQL = [
+  // Do not hang forever behind a long running query of the live API.
+  "SET LOCAL lock_timeout = '30s';",
+  'SET LOCAL client_min_messages = warning;',
+  'DROP SCHEMA IF EXISTS drizzle CASCADE;',
+  'DROP SCHEMA IF EXISTS public CASCADE;',
+  'CREATE SCHEMA public;',
+  '',
+].join('\n')
+
+/**
+ * Replaces the database with the dump and lifts it to the current schema.
+ * Returns the tags of the migrations applied afterwards.
+ *
+ * Steps, each one leaves a consistent database behind:
+ *   1. Convert the dump to SQL (`pg_restore -f`). A damaged dump fails
+ *      here, before the database is touched.
+ *   2. Safety copy of the current database (`pg_dump`).
+ *   3. Empty the schemas and load the dump in ONE transaction
+ *      (`psql --single-transaction`, `ON_ERROR_STOP`). Any error rolls back
+ *      everything: the database stays exactly as it was.
+ *   4. Run the migrations, so an older backup gets the current schema.
+ *      If that fails, the safety copy from step 2 is loaded back the same
+ *      atomic way, and the error says so.
+ */
+async function ersetzeDatenbank(
+  dumpPath: string,
+  databaseUrl: string,
+  tmp: string,
+  migriere: (databaseUrl: string) => Promise<MigrationsErgebnis>,
+): Promise<string[]> {
+  const restoreSql = join(tmp, 'restore.sql')
+  await dumpAlsSql(dumpPath, restoreSql)
+
+  const sicherung = join(tmp, 'vor-restore.pgdump')
+  await sichereDatenbank(databaseUrl, sicherung)
+
+  await spieleSqlEin(restoreSql, databaseUrl, tmp)
+
+  try {
+    const ergebnis = await migriere(databaseUrl)
+    return ergebnis.angewandt
+  } catch (e) {
+    const grund = e instanceof Error ? e.message : String(e)
+    try {
+      const sicherungSql = join(tmp, 'vor-restore.sql')
+      await dumpAlsSql(sicherung, sicherungSql)
+      await spieleSqlEin(sicherungSql, databaseUrl, tmp)
+    } catch (e2) {
+      const grund2 = e2 instanceof Error ? e2.message : String(e2)
+      const ablage = await legeSicherungAb(sicherung)
+      throw new Error(
+        `Das Backup wurde eingespielt, ließ sich aber nicht auf die aktuelle Version heben (${grund}). ` +
+          `Auch das Zurücksetzen auf den vorherigen Stand ist fehlgeschlagen (${grund2}). ` +
+          `Die Sicherungskopie des vorherigen Stands liegt unter ${ablage}.`,
+        { cause: e },
+      )
+    }
+    throw new Error(
+      `Das Backup ließ sich nicht auf die aktuelle Version heben (${grund}). ` +
+        'Der vorherige Datenbank-Stand wurde wiederhergestellt, es wurde nichts verändert.',
+      { cause: e },
+    )
+  }
+}
+
+/**
+ * Converts a custom format dump into a plain SQL script. Reads the whole
+ * dump, so a truncated or damaged file fails here without touching the DB.
+ */
+async function dumpAlsSql(dumpPath: string, ziel: string): Promise<void> {
   const r = await fuehreKommando(
     'pg_restore',
-    [
-      '-d',
-      databaseUrl,
-      '--clean',
-      '--if-exists',
-      '--no-owner',
-      '--no-acl',
-      '--single-transaction',
-      dumpPath,
-    ],
+    ['--no-owner', '--no-acl', '-f', ziel, dumpPath],
     'pg_restore',
   )
   if (r.code !== 0) {
     throw new Error(
-      `pg_restore fehlgeschlagen (exit ${r.code}): ${r.stderr.trim() || 'ohne Ausgabe'}`,
+      `pg_restore fehlgeschlagen (exit ${r.code}): ${r.stderr.trim() || 'ohne Ausgabe'}. ` +
+        'Die Datenbank ist unverändert.',
     )
+  }
+  await pruefeRestrictSchutz(ziel)
+}
+
+/**
+ * The SQL script is run by psql, which also understands meta-commands such
+ * as `\!` (shell). pg_restore >= 16.10 (CVE-2025-8714) wraps its output in
+ * `\restrict <random key>`, so psql refuses any meta-command that a crafted
+ * dump might smuggle in through object names or data. Without that guard
+ * the script is not run at all.
+ */
+async function pruefeRestrictSchutz(sqlPfad: string): Promise<void> {
+  const handle = await open(sqlPfad, 'r')
+  let kopf: string
+  try {
+    const buf = Buffer.alloc(4096)
+    const { bytesRead } = await handle.read(buf, 0, buf.length, 0)
+    kopf = buf.subarray(0, bytesRead).toString('utf8')
+  } finally {
+    await handle.close()
+  }
+  if (!/^\\restrict [A-Za-z0-9]+$/m.test(kopf)) {
+    throw new Error(
+      'Der installierte pg_restore ist zu alt (vor 16.10) und schützt das Einspielen nicht gegen ' +
+        'eingeschleuste psql-Befehle. Bitte das API-Image aktualisieren. Die Datenbank ist unverändert.',
+    )
+  }
+}
+
+/** Safety copy of the current database before it gets replaced. */
+async function sichereDatenbank(databaseUrl: string, ziel: string): Promise<void> {
+  const r = await fuehreKommando(
+    'pg_dump',
+    ['-Fc', '--no-owner', '--no-acl', '-f', ziel, databaseUrl],
+    'pg_dump',
+  )
+  if (r.code !== 0) {
+    throw new Error(
+      `Sicherungskopie der aktuellen Datenbank fehlgeschlagen (pg_dump exit ${r.code}): ` +
+        `${r.stderr.trim() || 'ohne Ausgabe'}. Der Restore wurde nicht gestartet, die Datenbank ist unverändert.`,
+    )
+  }
+}
+
+/**
+ * Empties the schemas and runs the SQL script in a single transaction.
+ * With ON_ERROR_STOP psql sends ROLLBACK instead of COMMIT on the first
+ * error, so a failure leaves the database unchanged.
+ */
+async function spieleSqlEin(sqlPfad: string, databaseUrl: string, tmp: string): Promise<void> {
+  const vorlauf = join(tmp, 'schema-leeren.sql')
+  await writeFile(vorlauf, SCHEMA_LEEREN_SQL, 'utf8')
+  const r = await fuehreKommando(
+    'psql',
+    [
+      '-X',
+      '-q',
+      '-o',
+      '/dev/null',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '--single-transaction',
+      '-d',
+      databaseUrl,
+      '-f',
+      vorlauf,
+      '-f',
+      sqlPfad,
+    ],
+    'psql',
+  )
+  if (r.code !== 0) {
+    throw new Error(
+      `Das Backup konnte nicht eingespielt werden: ${psqlFehler(r.stderr)}. ` +
+        'Die Datenbank ist unverändert (alles wurde zurückgerollt).',
+    )
+  }
+}
+
+/**
+ * Extracts the first ERROR (plus its DETAIL line) from psql's stderr, so
+ * the admin sees the cause instead of a wall of notices.
+ */
+export function psqlFehler(stderr: string): string {
+  const zeilen = stderr.split('\n')
+  const i = zeilen.findIndex((z) => z.includes('ERROR:'))
+  if (i < 0) return stderr.trim().slice(0, 500) || 'psql ohne Ausgabe'
+  const fehler = (zeilen[i] ?? '').slice((zeilen[i] ?? '').indexOf('ERROR:') + 6).trim()
+  const detail = zeilen[i + 1]?.startsWith('DETAIL:') ? ` (${zeilen[i + 1]?.slice(7).trim()})` : ''
+  const hinweis = /lock timeout/i.test(fehler)
+    ? ' Die Datenbank war durch eine laufende Abfrage belegt, bitte in einer Minute erneut versuchen.'
+    : ''
+  return `${fehler}${detail}${hinweis}`
+}
+
+/**
+ * Last resort: keeps the safety copy in BACKUP_DIR when even the rollback
+ * failed, so the previous state is not lost with the temp folder.
+ */
+async function legeSicherungAb(sicherung: string): Promise<string> {
+  const ziel = join(config.BACKUP_DIR, `castel-vor-restore-${backupStamp(null)}.pgdump`)
+  try {
+    await mkdir(config.BACKUP_DIR, { recursive: true })
+    await copyFile(sicherung, ziel)
+    return ziel
+  } catch {
+    return `${sicherung} (konnte nicht nach ${config.BACKUP_DIR} kopiert werden)`
   }
 }
 
