@@ -53,11 +53,11 @@ Die Details (Fundstelle, Angriffspfad, Empfehlung) stehen ausschließlich in
 |---------|------------------------------|-------|-------|---------|------------|------------|
 | A Authentifizierung / Sessions / Tokens | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
 | B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 → v1.1.69 → v1.1.82 → v1.1.83 | 2026-12-14 | 0 | 16 | 4 | 2 |
-| C Input-Validierung / Injection | 42b01858 → 326cd4d → v1.1.69 → v1.1.83 | 2026-12-14 | 0 | 2 | 0 | 0 |
+| C Input-Validierung / Injection | 42b01858 → 326cd4d → v1.1.69 → v1.1.83 → v1.1.84 | 2026-12-14 | 0 | 2 | 0 | 0 |
 | D Frontend (XSS, CSP, lokale Speicherung) | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 2 | 3 | 0 |
 | E HTTP-Hardening | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
 | F Secrets / Config | 42b01858 → 326cd4d → v1.1.82 → v1.1.83 | 2026-12-14 | 0 | 0 | 0 | 0 |
-| G Dateien (Upload / Download / Pfade) | 42b01858 → 326cd4d → 9052d14 → v1.1.69 → v1.1.82 | 2026-12-11 | 0 | 1 | 1 | 0 |
+| G Dateien (Upload / Download / Pfade) | 42b01858 → 326cd4d → 9052d14 → v1.1.69 → v1.1.82 → v1.1.84 | 2026-12-14 | 0 | 1 | 1 | 0 |
 | H Abhängigkeiten | 42b01858 → 326cd4d → 9052d14 → v1.1.82 | 2026-12-11 | 0 | 1 | 1 | 0 |
 | I Docker / Compose | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 0 | 1 | 0 |
 | J CI / CD | 42b01858 → 326cd4d → 9052d14 → v1.1.82 | 2026-12-11 | 0 | 3 | 0 | 0 |
@@ -172,6 +172,16 @@ and K re-checked for the changed files.
 * K: no new log output with credentials; SMTP errors keep the short
   `fehlerText` form.
 No new open findings.
+
+Recheck 2026-12-14 (v1.1.84, resilient restore): area C and G re-checked for
+the restore path. The restore now converts the dump to SQL and runs it with
+`psql --single-transaction` (argv array, no shell; the schema-emptying prelude
+is a constant). Because psql understands meta-commands, the generated script
+must start with pg_restore's `\restrict` key (CVE-2025-8714, client >= 16.10);
+without it the restore aborts before the database is touched. The safety copy
+lives in the per-run temp dir and is only kept in `BACKUP_DIR` if even the
+rollback fails. Route, auth and the admin-only gate are unchanged. No new
+findings.
 
 ## Regeln für Wiederholungsläufe
 

@@ -1372,6 +1372,8 @@ export default {
       restoreErgebnis: 'Eingespielt: Dump {dump}, {fotos} Fotos, {datanorm} DATANORM-Dateien.',
       adminWiederhergestellt:
         'Dein eigenes Admin-Konto war im Backup nicht enthalten und wurde wiederhergestellt.',
+      migrationenNachgezogen:
+        'Das Backup stammt aus einer älteren Version und wurde auf den aktuellen Stand gebracht ({anzahl} Datenbank-Anpassungen).',
       uploadH2: 'Backup aus Datei einspielen',
       uploadHinweis:
         'Lade ein zuvor heruntergeladenes Backup-ZIP hoch (Notfall-Weg, z. B. wenn der Server neu aufgesetzt wurde). Die Datei bleibt im Backup-Ordner und kann später erneut eingespielt werden.',

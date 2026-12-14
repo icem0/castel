@@ -154,7 +154,7 @@ async function fuehreBackupDurch(jobId: string, log: { info: (...a: unknown[]) =
  * den Vor-Restore-Stand in die frischen Tabellen zurueckschreiben.
  *
  * Die Restore-Epoche wird ueber `onDumpEingespielt` geschrieben — also
- * genau dann, wenn pg_restore erfolgreich war. Bricht danach der
+ * genau dann, wenn Dump und Migrationen erfolgreich waren. Bricht danach der
  * Dateikopier-Schritt fehl, ist die DB trotzdem ersetzt, und die Clients
  * MUESSEN die Ersetzung bemerken (sonst dauerhafte Divergenz).
  *
