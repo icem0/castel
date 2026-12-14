@@ -608,7 +608,7 @@ export default {
       mail: {
         titel: 'E-Mail bei Mindestbestand',
         nichtEingerichtet:
-          'Der Mailversand ist auf dem Server noch nicht eingerichtet. Dazu in der .env MAIL_ENABLED=true sowie MAIL_SMTP_HOST, MAIL_SMTP_USER, MAIL_SMTP_PASS und MAIL_FROM setzen und den Stack neu starten.',
+          'Der Mailversand ist noch nicht eingerichtet. Oben den Mailserver eintragen, „Mailversand aktiv“ anhaken und speichern.',
         smtp: 'Versand über {host}:{port} als {absender}.',
         modus: 'Wann',
         modusAus: 'Keine Mails',
@@ -624,6 +624,30 @@ export default {
         testGesendet: 'Testmail verschickt an {an}.',
         letzterOk: 'Letzter Versand: {zeit}, erfolgreich.',
         letzterFehler: 'Letzter Versand: {zeit}, fehlgeschlagen: {fehler}',
+      },
+      smtp: {
+        titel: 'Mailserver (SMTP)',
+        ausEnv:
+          'Diese Werte kommen noch aus der .env. Nach dem Speichern gelten die Werte hier, die MAIL_*-Einträge in der .env werden dann nicht mehr gebraucht.',
+        passwortUnlesbar:
+          'Das gespeicherte Passwort lässt sich nicht mehr entschlüsseln (JWT_SECRET wurde geändert). Bitte neu eingeben.',
+        aktiv: 'Mailversand aktiv',
+        host: 'Server (Host)',
+        port: 'Port',
+        portHinweis: '587 = STARTTLS, 465 = TLS, 25 = ohne Verschlüsselungszwang',
+        benutzer: 'Benutzername',
+        passwort: 'Passwort',
+        passwortGespeichert: 'gespeichert, leer lassen zum Behalten',
+        passwortEntfernen: 'Gespeichertes Passwort entfernen',
+        absender: 'Absender',
+        sammelStunde: 'Uhrzeit der täglichen Zusammenfassung (Stunde)',
+        speichern: 'Mailserver speichern',
+        gespeichert: 'Mailserver gespeichert.',
+        fehlerHostFehlt: 'Für den Mailversand wird ein Server gebraucht.',
+        fehlerHost: 'Kein gültiger Hostname.',
+        fehlerPort: 'Port zwischen 1 und 65535.',
+        fehlerAbsender: 'Adresse oder „Name <adresse>“ eingeben.',
+        fehlerStunde: 'Stunde zwischen 0 und 23.',
       },
     },
     general: {

@@ -1,6 +1,7 @@
 // Minimum-stock mails over SMTP.
 //
-// * SMTP access comes only from .env (MAIL_SMTP_*). The admin chooses in
+// * SMTP access is an admin setting (services/smtp-einstellung.ts, password
+//   encrypted; .env MAIL_* only as fallback). The admin also chooses in
 //   the UI WHO gets mails and WHEN (immediately per event, or one daily
 //   digest); that choice lives in the server-internal setting
 //   `mail.mindestbestand` (never synced to clients).
@@ -17,6 +18,7 @@ import { getDb } from '../db/client.js'
 import { artikel, einstellungen, mindestbestandEreignisse, standorte, users } from '../db/schema.js'
 import { config } from '../config/config.js'
 import type { MindestbestandEvent, NotificationGateway } from './notification-gateway.js'
+import { beiSmtpAenderung, ladeSmtpKonfig, smtpBereit, type SmtpKonfig } from './smtp-einstellung.js'
 
 type Log = Pick<FastifyBaseLogger, 'info' | 'warn' | 'error'>
 
@@ -186,39 +188,49 @@ export function baueSammelMail(z: EreignisZeile[]): Pick<MailNachricht, 'subject
 
 // ---------- Sending ----------
 
-export function smtpKonfiguriert(c: typeof config = config): boolean {
-  return c.MAIL_ENABLED && c.MAIL_SMTP_HOST !== ''
+/** True if mail can be sent (enabled and host set, UI or .env). */
+export async function smtpKonfiguriert(): Promise<boolean> {
+  return smtpBereit(await ladeSmtpKonfig())
 }
 
-let _transport: MailTransport | null = null
+let _testTransport: MailTransport | null = null
+let _transport: { fuer: SmtpKonfig; t: MailTransport } | null = null
 
-/** For tests: replace the transport. null = build from config again. */
+// A saved change in the UI must not keep using the old connection.
+beiSmtpAenderung(() => {
+  _transport = null
+})
+
+/** For tests: replace the transport. null = build from the settings again. */
 export function setzeMailTransport(t: MailTransport | null): void {
-  _transport = t
+  _testTransport = t
+  _transport = null
 }
 
-async function transport(): Promise<MailTransport> {
-  if (_transport) return _transport
+async function transport(k: SmtpKonfig): Promise<MailTransport> {
+  if (_testTransport) return _testTransport
+  if (_transport && _transport.fuer === k) return _transport.t
   const nodemailer = await import('nodemailer')
-  _transport = nodemailer.createTransport({
-    host: config.MAIL_SMTP_HOST,
-    port: config.MAIL_SMTP_PORT,
+  const t = nodemailer.createTransport({
+    host: k.host,
+    port: k.port,
     // 465 = implicit TLS; other ports upgrade with STARTTLS (required).
-    secure: config.MAIL_SMTP_PORT === 465,
-    requireTLS: config.MAIL_SMTP_PORT !== 465 && config.MAIL_SMTP_PORT !== 25,
-    auth: config.MAIL_SMTP_USER
-      ? { user: config.MAIL_SMTP_USER, pass: config.MAIL_SMTP_PASS }
-      : undefined,
+    secure: k.port === 465,
+    requireTLS: k.port !== 465 && k.port !== 25,
+    auth: k.benutzer ? { user: k.benutzer, pass: k.passwort } : undefined,
     connectionTimeout: 15_000,
     greetingTimeout: 15_000,
     socketTimeout: 30_000,
   }) as unknown as MailTransport
-  return _transport
+  _transport = { fuer: k, t }
+  return t
 }
 
 async function sende(an: string[], inhalt: Pick<MailNachricht, 'subject' | 'text'>): Promise<void> {
-  const t = await transport()
-  await t.sendMail({ from: config.MAIL_FROM, to: an, ...inhalt })
+  const k = await ladeSmtpKonfig()
+  if (!smtpBereit(k)) throw new Error('Mailversand ist nicht eingerichtet')
+  const t = await transport(k)
+  await t.sendMail({ from: k.absender, to: an, ...inhalt })
 }
 
 async function markiereVersendet(ids: string[]): Promise<void> {
@@ -288,7 +300,7 @@ export async function sendeTestmail(log: Log): Promise<string[]> {
   try {
     await sende(an, {
       subject: 'Castel: Testmail',
-      text: `Diese Testmail bestätigt, dass Castel über ${config.MAIL_SMTP_HOST} Mails verschicken kann.\n`,
+      text: `Diese Testmail bestätigt, dass Castel über ${(await ladeSmtpKonfig()).host} Mails verschicken kann.\n`,
     })
     await merkeStatus({ ok: true, at: new Date().toISOString(), art: 'test' }, log)
     return an
@@ -350,14 +362,19 @@ export function digestSlotFuer(now: Date, stunde: number): string | null {
 
 let _intervall: ReturnType<typeof setInterval> | null = null
 
+/**
+ * Runs always: SMTP can be set up later in the UI without a restart. Each
+ * tick reads the (cached) settings and does nothing while mail is off.
+ */
 export function starteMailDigest(log: Log): void {
-  if (_intervall || !smtpKonfiguriert()) return
+  if (_intervall) return
   _intervall = setInterval(() => {
-    const slot = digestSlotFuer(new Date(), config.MAIL_DAILY_DIGEST_HOUR)
-    if (slot === null) return
-    void beanspruche(slot)
-      .then(async (meins) => {
-        if (meins) await sendeSammelmail(log)
+    void ladeSmtpKonfig()
+      .then(async (k) => {
+        if (!smtpBereit(k)) return
+        const slot = digestSlotFuer(new Date(), k.sammelStunde)
+        if (slot === null) return
+        if (await beanspruche(slot)) await sendeSammelmail(log)
       })
       .catch((err: unknown) => log.error({ err }, '[mail] Tagesjob fehlgeschlagen'))
   }, 60_000)

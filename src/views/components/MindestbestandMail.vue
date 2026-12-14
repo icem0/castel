@@ -1,22 +1,17 @@
 <script setup lang="ts">
 // Admin card: minimum-stock mails (recipients, immediate vs. daily digest,
-// test mail). SMTP access itself lives only in the server's .env; this card
-// shows whether it is set up and what was sent last.
+// test mail) plus the SMTP access form (SmtpZugang). Shows whether mail is
+// set up and what was sent last.
 
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiFetch } from '../../auth/api'
+import SmtpZugang, { type SmtpZustand } from './SmtpZugang.vue'
 
 type Modus = 'aus' | 'sofort' | 'taeglich'
 
 interface MailZustand {
-  smtp: {
-    konfiguriert: boolean
-    host: string | null
-    port: number
-    absender: string
-    sammelStunde: number
-  }
+  smtp: SmtpZustand
   einstellung: { modus: Modus; empfaenger: string[] }
   empfaenger: string[]
   letzterVersand: {
@@ -108,6 +103,7 @@ onMounted(laden)
     <h2>{{ t('view.benach.mail.titel') }}</h2>
     <p v-if="fehler" class="fehler" role="alert">{{ fehler }}</p>
     <template v-if="zustand">
+      <SmtpZugang :smtp="zustand.smtp" @gespeichert="laden" />
       <p v-if="!zustand.smtp.konfiguriert" class="hint" data-test="mail-aus">
         {{ t('view.benach.mail.nichtEingerichtet') }}
       </p>

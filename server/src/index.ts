@@ -131,22 +131,8 @@ async function main() {
   })
 
   // Restliche Routes (mit requireAuth als preHandler)
-  const notificationGateway = buildNotificationGateway({
-    mailEnabled: config.MAIL_ENABLED,
-    smtp: {
-      host: config.MAIL_SMTP_HOST,
-      port: config.MAIL_SMTP_PORT,
-      user: config.MAIL_SMTP_USER,
-      pass: config.MAIL_SMTP_PASS,
-      from: config.MAIL_FROM,
-      dailyDigestHour: config.MAIL_DAILY_DIGEST_HOUR,
-    },
-    logger: app.log,
-  })
-  app.log.info(
-    { gateway: notificationGateway.name, mailEnabled: config.MAIL_ENABLED },
-    'Notification-Gateway initialisiert',
-  )
+  const notificationGateway = buildNotificationGateway({ logger: app.log })
+  app.log.info({ gateway: notificationGateway.name }, 'Notification-Gateway initialisiert')
 
   // Agenten-API (API-Key, eigene Scopes) und MCP (Streamable HTTP).
   // Bewusst VOR den JWT-Bloecken: diese Routen bringen ihre Auth selbst mit.

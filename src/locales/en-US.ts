@@ -594,7 +594,7 @@ export default {
       mail: {
         titel: 'Email on minimum stock',
         nichtEingerichtet:
-          'Sending mail is not set up on the server yet. Set MAIL_ENABLED=true plus MAIL_SMTP_HOST, MAIL_SMTP_USER, MAIL_SMTP_PASS and MAIL_FROM in .env and restart the stack.',
+          'Sending mail is not set up yet. Enter the mail server above, tick “Sending mail enabled” and save.',
         smtp: 'Sending via {host}:{port} as {absender}.',
         modus: 'When',
         modusAus: 'No mails',
@@ -610,6 +610,30 @@ export default {
         testGesendet: 'Test mail sent to {an}.',
         letzterOk: 'Last send: {zeit}, succeeded.',
         letzterFehler: 'Last send: {zeit}, failed: {fehler}',
+      },
+      smtp: {
+        titel: 'Mail server (SMTP)',
+        ausEnv:
+          'These values still come from .env. Once saved, the values here apply and the MAIL_* entries in .env are no longer needed.',
+        passwortUnlesbar:
+          'The stored password can no longer be decrypted (JWT_SECRET was changed). Please enter it again.',
+        aktiv: 'Sending mail enabled',
+        host: 'Server (host)',
+        port: 'Port',
+        portHinweis: '587 = STARTTLS, 465 = TLS, 25 = no encryption required',
+        benutzer: 'Username',
+        passwort: 'Password',
+        passwortGespeichert: 'stored, leave empty to keep it',
+        passwortEntfernen: 'Remove stored password',
+        absender: 'Sender',
+        sammelStunde: 'Time of the daily digest (hour)',
+        speichern: 'Save mail server',
+        gespeichert: 'Mail server saved.',
+        fehlerHostFehlt: 'Sending mail needs a server.',
+        fehlerHost: 'Not a valid hostname.',
+        fehlerPort: 'Port between 1 and 65535.',
+        fehlerAbsender: 'Enter an address or "Name <address>".',
+        fehlerStunde: 'Hour between 0 and 23.',
       },
     },
     general: {

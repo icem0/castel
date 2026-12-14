@@ -52,16 +52,16 @@ Die Details (Fundstelle, Angriffspfad, Empfehlung) stehen ausschließlich in
 | Bereich | zuletzt geprüft (Commit-SHA) | Datum | offen | behoben | angenommen | Fehlbefund |
 |---------|------------------------------|-------|-------|---------|------------|------------|
 | A Authentifizierung / Sessions / Tokens | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
-| B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 → v1.1.69 → v1.1.82 | 2026-12-11 | 0 | 16 | 4 | 2 |
-| C Input-Validierung / Injection | 42b01858 → 326cd4d → v1.1.69 | 2026-12-11 | 0 | 2 | 0 | 0 |
+| B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 → v1.1.69 → v1.1.82 → v1.1.83 | 2026-12-14 | 0 | 16 | 4 | 2 |
+| C Input-Validierung / Injection | 42b01858 → 326cd4d → v1.1.69 → v1.1.83 | 2026-12-14 | 0 | 2 | 0 | 0 |
 | D Frontend (XSS, CSP, lokale Speicherung) | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 2 | 3 | 0 |
 | E HTTP-Hardening | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
-| F Secrets / Config | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 0 | 0 | 0 |
+| F Secrets / Config | 42b01858 → 326cd4d → v1.1.82 → v1.1.83 | 2026-12-14 | 0 | 0 | 0 | 0 |
 | G Dateien (Upload / Download / Pfade) | 42b01858 → 326cd4d → 9052d14 → v1.1.69 → v1.1.82 | 2026-12-11 | 0 | 1 | 1 | 0 |
 | H Abhängigkeiten | 42b01858 → 326cd4d → 9052d14 → v1.1.82 | 2026-12-11 | 0 | 1 | 1 | 0 |
 | I Docker / Compose | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 0 | 1 | 0 |
 | J CI / CD | 42b01858 → 326cd4d → 9052d14 → v1.1.82 | 2026-12-11 | 0 | 3 | 0 | 0 |
-| K Logging / personenbezogene Daten | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 0 | 1 | 0 |
+| K Logging / personenbezogene Daten | 42b01858 → 326cd4d → v1.1.82 → v1.1.83 | 2026-12-14 | 0 | 0 | 1 | 0 |
 | **Gesamt** | 42b01858 → 326cd4d → 9052d14 → v1.1.82 | 2026-12-11 | **0** | **35** | **11** | **2** |
 
 Route-recheck 2026-11-26 (`8d77c82`): The settings menu was redesigned — new
@@ -135,7 +135,7 @@ the v1.1.68 fixes.
 * D: the only `v-html` renders the static icon map (`AppIcon`), the planning
   view still sanitises with DOMPurify. New UI (scanner, sync panel, mail card)
   uses text interpolation only. Token storage unchanged (accepted).
-* F/K: S3 and SMTP credentials come only from `.env`; the status routes return
+* F/K: S3 and SMTP credentials come only from `.env` (SMTP: changed in v1.1.83, see below); the status routes return
   host, bucket and prefix but never keys or passwords. The server-internal
   keys `backup.extern.letzter`, `backup.letzterDownload`, `mail.*` are excluded
   from snapshot and push like the other internal markers. Mails are plain
@@ -150,6 +150,27 @@ the v1.1.68 fixes.
 * I/J: the updater keeps the previous images for a rollback; no new socket,
   port or network. CI got the `secret-scan` job (pinned, checksum verified)
   and the publish jobs wait for it.
+No new open findings.
+
+Recheck 2026-12-14 (v1.1.83, SMTP access in the admin UI): areas B, C, F
+and K re-checked for the changed files.
+* B: new admin-only route `PUT /api/admin/mail/smtp` (`requireAdmin`, zod
+  `.strict()`, `audit_log` `mail.smtp` with host, port and whether the
+  password changed, never the password). `GET /api/admin/mail` returns the
+  SMTP view without the password (`passwortGesetzt` only). Integration test
+  covers 403, 400 without echo, and that neither response nor audit entry
+  carries the password.
+* C: host (hostname/IP literal), port, user, password and sender are checked
+  on server and client; CR/LF is rejected in every field, the sender must be
+  an address or `Name <address>`. The SMTP host is admin input by design
+  (admins are trusted to choose the mail server).
+* F: S3 credentials still come only from `.env`. SMTP access now lives in the
+  server-internal key `mail.smtp` (in `INTERN_EINSTELLUNGS_KEYS`, never
+  synced); the password is encrypted with AES-256-GCM, key derived from
+  `JWT_SECRET` via HKDF. A DB dump or backup therefore holds only the
+  ciphertext. `.env` `MAIL_*` stays as fallback until the first save.
+* K: no new log output with credentials; SMTP errors keep the short
+  `fehlerText` form.
 No new open findings.
 
 ## Regeln für Wiederholungsläufe

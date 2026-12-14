@@ -296,7 +296,7 @@ Der Restore validiert den Dump vorab (Datei vorhanden, > 0 Bytes, Header `PGDMP`
 
 **Restore aus einem heruntergeladenen ZIP:** Unter *Backup aus Datei einspielen* lässt sich ein zuvor heruntergeladenes Backup-ZIP hochladen — der Notfall-Weg, wenn der Server neu aufgesetzt wurde und das `backups-data`-Volume leer ist. Die Datei wird gestreamt (Limit 500 MB), geprüft und im Backup-Ordner abgelegt; sie steht danach auch in der Liste und kann erneut eingespielt werden.
 
-> **Achtung:** Ein Restore ersetzt die komplette Datenbank — inklusive der Benutzerkonten. Das eigene Admin-Konto wird dabei automatisch wiederhergestellt, falls es im Backup noch nicht enthalten war. Die Deployment-Konfiguration (`.env`, `JWT_SECRET`, SMTP) ist **nicht** Teil des Backups; nach einem Restore auf einem frischen Server müssen diese Werte identisch gesetzt sein, sonst sind alle Sessions ungültig.
+> **Achtung:** Ein Restore ersetzt die komplette Datenbank — inklusive der Benutzerkonten. Das eigene Admin-Konto wird dabei automatisch wiederhergestellt, falls es im Backup noch nicht enthalten war. Die Deployment-Konfiguration (`.env`, `JWT_SECRET`) ist **nicht** Teil des Backups (der Mailserver aus den Einstellungen schon, sein Passwort ist nur mit demselben `JWT_SECRET` lesbar); nach einem Restore auf einem frischen Server müssen diese Werte identisch gesetzt sein, sonst sind alle Sessions ungültig.
 
 ### Was passiert auf dem Host
 
