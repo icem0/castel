@@ -96,6 +96,35 @@ describe('KommissionSelect', () => {
     settings.stop()
   })
 
+  it('zeigt angepinnte Kommissionen zuerst und markiert sie', async () => {
+    const settings = useSettingsStore(pinia)
+    settings.start()
+    await settings.setKommissionen(['Projekt Schmidt', 'Baustelle Nord', 'Projekt Müller'])
+    await settings.setKommissionenAngepinnt(['Projekt Schmidt'])
+    await warteAufStore()
+
+    const w = mount(KommissionSelect, {
+      props: { modelValue: '' },
+      global: { plugins: [pinia, i18n, routerMit()] },
+    })
+    await flushPromises()
+
+    await w.find('input[type="search"]').trigger('focus')
+    await flushPromises()
+
+    const eintraege = w.findAll('.treffer-liste li')
+    expect(eintraege.map((o) => o.text())).toEqual([
+      '— keine Kommission —',
+      'Projekt Schmidt',
+      'Baustelle Nord',
+      'Projekt Müller',
+    ])
+    expect(eintraege[1]?.classes()).toContain('angepinnt')
+    expect(eintraege[1]?.find('[data-icon="pin"]').exists()).toBe(true)
+    expect(eintraege[2]?.classes()).not.toContain('angepinnt')
+    settings.stop()
+  })
+
   it('gibt die Auswahl über update:modelValue weiter', async () => {
     const settings = useSettingsStore(pinia)
     settings.start()

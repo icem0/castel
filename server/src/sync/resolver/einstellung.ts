@@ -48,7 +48,14 @@ const ADD_ONLY_KEYS = new Set<string>(['kommissionen'])
 const KEY_PERMISSION: Record<string, Permission> = {
   'inventur.stichtag': 'inventur.stichtag',
   'inventur.vorlaufTage': 'inventur.stichtag',
+  // Pinned commissions (shown first in the booking form) are maintained on
+  // the same settings page as the commission list itself.
+  kommissionenAngepinnt: 'stammdaten.verwalten',
 }
+
+// Global keys that must never be written into a per-user slot, even by a
+// user that holds the key's dedicated permission.
+const NUR_GLOBAL_KEYS = new Set<string>(['kommissionenAngepinnt'])
 
 export async function resolveEinstellung(
   tx: Tx,
@@ -113,6 +120,13 @@ export async function resolveEinstellung(
     )
   }
 
+  if (NUR_GLOBAL_KEYS.has(p.key) && p.userId !== null) {
+    throw new ValidationError(
+      'einstellung.userId',
+      `Key "${p.key}" is global and must not have a user slot`,
+    )
+  }
+
   // 2) If userId set: must match the JWT-Sub
   if (p.userId !== null && p.userId !== benutzerId) {
     throw new ValidationError('einstellung.userId', 'Eine fremde User-ID ist nicht erlaubt')
@@ -148,7 +162,9 @@ export async function resolveEinstellung(
   // 4) `kommissionen` ist ein JSON-Array der Kommission-Namen. Auch dieser
   //    Wert wird validiert — ein kaputter Wert wuerde die Auswahl in jedem
   //    Client leeren.
-  if (p.key === 'kommissionen') {
+  //    `kommissionenAngepinnt` uses the same format (list of names) and the
+  //    same limits.
+  if (p.key === 'kommissionen' || p.key === 'kommissionenAngepinnt') {
     const geprueft = parseKommissionenWert(p.value)
     if (geprueft.fehler.length > 0) {
       throw new ValidationError('einstellung.value', geprueft.fehler.join('; '))

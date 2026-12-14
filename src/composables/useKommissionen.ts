@@ -27,6 +27,24 @@ export const MAX_KOMMISSION_LAENGE = 120
 
 export type KommissionFehler = 'leer' | 'duplikat' | 'zuLang'
 
+const sortierer = new Intl.Collator('de', { sensitivity: 'base', numeric: true })
+
+/**
+ * Display order for the commission dropdown: pinned commissions first, then
+ * all others — both groups alphabetical (numbers compared numerically, so
+ * "K-998" comes before "K-1024"). Pins for names that are not part of
+ * `namen` are ignored.
+ */
+export function sortiereKommissionen(
+  namen: readonly string[],
+  angepinnt: readonly string[],
+): string[] {
+  const pins = new Set(angepinnt)
+  const oben = namen.filter((n) => pins.has(n)).sort(sortierer.compare)
+  const rest = namen.filter((n) => !pins.has(n)).sort(sortierer.compare)
+  return [...oben, ...rest]
+}
+
 export function useKommissionen() {
   const settings = useSettingsStore()
   const buchungStore = useBuchungStore()
@@ -56,8 +74,21 @@ export function useKommissionen() {
     return result
   })
 
-  /** All selectable names (configured first, then orphaned) — for the dropdown. */
-  const optionen = computed<string[]>(() => verwendungen.value.map((v) => v.name))
+  /**
+   * All selectable names (configured and orphaned) for the dropdown:
+   * pinned ones first, then the rest, each group alphabetical.
+   */
+  const optionen = computed<string[]>(() =>
+    sortiereKommissionen(
+      verwendungen.value.map((v) => v.name),
+      settings.settings.kommissionenAngepinnt,
+    ),
+  )
+
+  /** True when the commission is pinned (listed first in the dropdown). */
+  function istAngepinnt(name: string): boolean {
+    return settings.settings.kommissionenAngepinnt.includes(name)
+  }
 
   /** True when the name is already part of the list. */
   function istVorhanden(name: string): boolean {
@@ -82,6 +113,7 @@ export function useKommissionen() {
   return {
     verwendungen,
     optionen,
+    istAngepinnt,
     istVorhanden,
     hinzufuegen,
   }

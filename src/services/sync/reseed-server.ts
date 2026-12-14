@@ -66,6 +66,7 @@ const GLOBAL_SETTING_KEYS = new Set<string>([
   'akkuTypen',
   'akkutauschAktiv',
   'kommissionen',
+  'kommissionenAngepinnt',
   'companyName',
   'barcodeTyp',
   'erscheinung',
