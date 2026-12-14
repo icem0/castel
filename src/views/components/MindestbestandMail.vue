@@ -107,6 +107,9 @@ onMounted(laden)
       <p v-if="!zustand.smtp.konfiguriert" class="hint" data-test="mail-aus">
         {{ t('view.benach.mail.nichtEingerichtet') }}
       </p>
+      <p v-else-if="zustand.smtp.methode === 'office365'" class="hint" data-test="mail-o365">
+        {{ t('view.benach.mail.o365', { absender: zustand.smtp.absender }) }}
+      </p>
       <p v-else class="hint" data-test="mail-smtp">
         {{
           t('view.benach.mail.smtp', {

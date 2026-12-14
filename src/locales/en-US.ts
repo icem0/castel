@@ -596,6 +596,7 @@ export default {
         nichtEingerichtet:
           'Sending mail is not set up yet. Enter the mail server above, tick “Sending mail enabled” and save.',
         smtp: 'Sending via {host}:{port} as {absender}.',
+        o365: 'Sending via Office 365 (Microsoft Graph) as {absender}.',
         modus: 'When',
         modusAus: 'No mails',
         modusSofort: 'Immediately on every shortfall',
@@ -612,12 +613,41 @@ export default {
         letzterFehler: 'Last send: {zeit}, failed: {fehler}',
       },
       smtp: {
-        titel: 'Mail server (SMTP)',
+        titel: 'Sending mail (access)',
         ausEnv:
           'These values still come from .env. Once saved, the values here apply and the MAIL_* entries in .env are no longer needed.',
         passwortUnlesbar:
           'The stored password can no longer be decrypted (JWT_SECRET was changed). Please enter it again.',
         aktiv: 'Sending mail enabled',
+        methode: 'Sign-in',
+        methodeSmtp: 'Standard SMTP (username and password)',
+        methodeO365: 'Office 365 / Microsoft 365 (OAuth2)',
+        o365: {
+          tenantId: 'Directory (tenant) ID',
+          clientId: 'Application (client) ID',
+          clientSecret: 'Client secret (value)',
+          absender: 'Sender (mailbox)',
+          absenderHinweis:
+            'An existing Exchange Online mailbox, e.g. a shared mailbox. Mail is sent from this address.',
+          secretUnlesbar:
+            'The stored client secret can no longer be decrypted (JWT_SECRET was changed). Please enter it again.',
+          fehlerPflicht: 'Required for Office 365.',
+          fehlerTenant: 'GUID or domain (e.g. company.onmicrosoft.com).',
+          fehlerClientId: 'The application ID is a GUID.',
+          anleitungTitel: 'Guide: register an app in Microsoft Entra ID',
+          schritt1:
+            'In the Microsoft Entra admin center (entra.microsoft.com) open "App registrations" → "New registration" and create an app, e.g. "Castel mail". Account type: this organizational directory only. No redirect URI needed.',
+          schritt2:
+            'On the app overview copy the "Directory (tenant) ID" and the "Application (client) ID" and enter them above.',
+          schritt3:
+            'Under "Certificates & secrets" create a new client secret and copy its "Value" right away (not the secret ID). Note the expiry date: enter a new one here before it runs out.',
+          schritt4:
+            'Under "API permissions" → "Add a permission" → "Microsoft Graph" → "Application permissions" add "Mail.Send" and click "Grant admin consent".',
+          schritt5:
+            'Enter a licensed or shared mailbox as sender, save and click "Send test mail". Castel sends over HTTPS (port 443) to graph.microsoft.com; SMTP AUTH does not need to be enabled.',
+          einschraenken:
+            'Tip: "Mail.Send" first lets the app send from any mailbox. An Exchange admin can restrict it to the Castel mailbox with an access policy (RBAC for Applications or ApplicationAccessPolicy).',
+        },
         host: 'Server (host)',
         port: 'Port',
         portHinweis: '587 = STARTTLS, 465 = TLS, 25 = no encryption required',

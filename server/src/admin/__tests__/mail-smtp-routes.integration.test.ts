@@ -105,4 +105,40 @@ describe.skipIf(!HAT_DB)('SMTP-Einstellung (Routen)', () => {
     expect(JSON.stringify(audit?.daten)).not.toContain(PASSWORT)
     expect(audit?.daten).toMatchObject({ passwortGeaendert: true })
   })
+
+  it('Office 365: Secret weder in Antwort noch im Audit-Log, Passwort bleibt erhalten', async () => {
+    const SECRET = 'Client~Secret.Sehr-Geheim'
+    const r = await app.inject({
+      method: 'PUT',
+      url: '/api/admin/mail/smtp',
+      headers: { 'x-test-admin': '1' },
+      payload: {
+        ...eingabe,
+        passwort: undefined,
+        methode: 'office365',
+        tenantId: 'contoso.onmicrosoft.com',
+        clientId: '11111111-2222-3333-4444-555555555555',
+        clientSecret: SECRET,
+      },
+    })
+    expect(r.statusCode).toBe(200)
+    expect(r.body).not.toContain(SECRET)
+    expect(r.json()).toMatchObject({
+      methode: 'office365',
+      konfiguriert: true,
+      clientSecretGesetzt: true,
+      passwortGesetzt: true,
+    })
+    const [row] = await getDb().select().from(einstellungen).where(eq(einstellungen.key, SMTP_KEY))
+    expect(row?.value).not.toContain(SECRET)
+
+    const [audit] = await getDb()
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.aktion, 'mail.smtp'))
+      .orderBy(desc(auditLog.zeit))
+      .limit(1)
+    expect(JSON.stringify(audit?.daten)).not.toContain(SECRET)
+    expect(audit?.daten).toMatchObject({ methode: 'office365', clientSecretGeaendert: true })
+  })
 })

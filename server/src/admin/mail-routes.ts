@@ -2,11 +2,13 @@
 //
 //   GET  /api/admin/mail             -> SMTP status (no secrets), setting, last send
 //   PUT  /api/admin/mail/einstellung -> recipients and mode (aus/sofort/taeglich)
-//   PUT  /api/admin/mail/smtp        -> SMTP access (host, login, password, sender)
+//   PUT  /api/admin/mail/smtp        -> mail access: SMTP (host, login, password)
+//                                       or Office 365 (tenant, client ID, secret)
 //   POST /api/admin/mail/test        -> test mail to the recipients
 //
-// The SMTP password is stored encrypted (services/smtp-einstellung.ts) and
-// never returned; responses only say whether one is set.
+// The SMTP password and the Office 365 client secret are stored encrypted
+// (services/smtp-einstellung.ts) and never returned; responses only say
+// whether one is set.
 
 import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
@@ -73,7 +75,7 @@ export async function mailRoutes(app: FastifyInstance): Promise<void> {
         issues: parsed.error.issues.map((i) => ({ path: i.path, message: i.message })),
       })
     }
-    const { passwortGeaendert } = await speichereSmtp(parsed.data)
+    const { passwortGeaendert, clientSecretGeaendert } = await speichereSmtp(parsed.data)
     await getDb()
       .insert(auditLog)
       .values({
@@ -82,12 +84,16 @@ export async function mailRoutes(app: FastifyInstance): Promise<void> {
         entitaet: 'einstellung',
         entitaetId: 'mail.smtp',
         benutzerId: req.authUser?.sub ?? null,
-        // No password, not even its length.
+        // No password or secret, not even their length.
         daten: {
           aktiv: parsed.data.aktiv,
+          methode: parsed.data.methode,
           host: parsed.data.host,
           port: parsed.data.port,
           passwortGeaendert,
+          tenantId: parsed.data.tenantId,
+          clientId: parsed.data.clientId,
+          clientSecretGeaendert,
         },
         zeit: new Date(),
       })
@@ -98,7 +104,10 @@ export async function mailRoutes(app: FastifyInstance): Promise<void> {
     if (!(await smtpKonfiguriert())) {
       return reply
         .code(409)
-        .send({ code: 'MAIL_AUS', message: 'Mailversand ist nicht eingerichtet (SMTP-Zugang fehlt)' })
+        .send({
+          code: 'MAIL_AUS',
+          message: 'Mailversand ist nicht eingerichtet (Zugang fehlt oder unvollständig)',
+        })
     }
     const jetzt = Date.now()
     if (jetzt - letzterTest < TEST_COOLDOWN_MS) {

@@ -18,7 +18,13 @@ import { getDb } from '../db/client.js'
 import { artikel, einstellungen, mindestbestandEreignisse, standorte, users } from '../db/schema.js'
 import { config } from '../config/config.js'
 import type { MindestbestandEvent, NotificationGateway } from './notification-gateway.js'
-import { beiSmtpAenderung, ladeSmtpKonfig, smtpBereit, type SmtpKonfig } from './smtp-einstellung.js'
+import {
+  beiSmtpAenderung,
+  ladeSmtpKonfig,
+  smtpBereit,
+  type SmtpKonfig,
+} from './smtp-einstellung.js'
+import { Office365Fehler, Office365Transport } from './office365.js'
 
 type Log = Pick<FastifyBaseLogger, 'info' | 'warn' | 'error'>
 
@@ -210,6 +216,15 @@ export function setzeMailTransport(t: MailTransport | null): void {
 async function transport(k: SmtpKonfig): Promise<MailTransport> {
   if (_testTransport) return _testTransport
   if (_transport && _transport.fuer === k) return _transport.t
+  if (k.methode === 'office365') {
+    const t = new Office365Transport({
+      tenantId: k.tenantId,
+      clientId: k.clientId,
+      clientSecret: k.clientSecret,
+    })
+    _transport = { fuer: k, t }
+    return t
+  }
   const nodemailer = await import('nodemailer')
   const t = nodemailer.createTransport({
     host: k.host,
@@ -297,10 +312,12 @@ export async function sendeSammelmail(log: Log): Promise<number> {
 export async function sendeTestmail(log: Log): Promise<string[]> {
   const an = await empfaengerFuer(await leseMailEinstellung())
   if (an.length === 0) throw new Error('Keine Empfänger: weder eingetragen noch aktive Admins')
+  const k = await ladeSmtpKonfig()
+  const weg = k.methode === 'office365' ? 'Office 365 (Microsoft Graph)' : k.host
   try {
     await sende(an, {
       subject: 'Castel: Testmail',
-      text: `Diese Testmail bestätigt, dass Castel über ${(await ladeSmtpKonfig()).host} Mails verschicken kann.\n`,
+      text: `Diese Testmail bestätigt, dass Castel über ${weg} Mails verschicken kann.\n`,
     })
     await merkeStatus({ ok: true, at: new Date().toISOString(), art: 'test' }, log)
     return an
@@ -315,6 +332,8 @@ export async function sendeTestmail(log: Log): Promise<string[]> {
 
 /** SMTP errors can echo the login; keep the message short and generic. */
 function fehlerText(err: unknown): string {
+  // Office 365 errors are already short German texts without secrets.
+  if (err instanceof Office365Fehler) return err.message
   const e = err as { code?: unknown; responseCode?: unknown; message?: unknown }
   const teile = [
     typeof e?.code === 'string' ? e.code : null,

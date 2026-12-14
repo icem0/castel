@@ -610,6 +610,7 @@ export default {
         nichtEingerichtet:
           'Der Mailversand ist noch nicht eingerichtet. Oben den Mailserver eintragen, „Mailversand aktiv“ anhaken und speichern.',
         smtp: 'Versand über {host}:{port} als {absender}.',
+        o365: 'Versand über Office 365 (Microsoft Graph) als {absender}.',
         modus: 'Wann',
         modusAus: 'Keine Mails',
         modusSofort: 'Sofort bei jeder Unterschreitung',
@@ -626,12 +627,41 @@ export default {
         letzterFehler: 'Letzter Versand: {zeit}, fehlgeschlagen: {fehler}',
       },
       smtp: {
-        titel: 'Mailserver (SMTP)',
+        titel: 'Mailversand (Zugang)',
         ausEnv:
           'Diese Werte kommen noch aus der .env. Nach dem Speichern gelten die Werte hier, die MAIL_*-Einträge in der .env werden dann nicht mehr gebraucht.',
         passwortUnlesbar:
           'Das gespeicherte Passwort lässt sich nicht mehr entschlüsseln (JWT_SECRET wurde geändert). Bitte neu eingeben.',
         aktiv: 'Mailversand aktiv',
+        methode: 'Anmeldung',
+        methodeSmtp: 'Standard-SMTP (Benutzer und Passwort)',
+        methodeO365: 'Office 365 / Microsoft 365 (OAuth2)',
+        o365: {
+          tenantId: 'Verzeichnis-ID (Tenant-ID)',
+          clientId: 'Anwendungs-ID (Client-ID)',
+          clientSecret: 'Geheimer Clientschlüssel (Wert)',
+          absender: 'Absender (Postfach)',
+          absenderHinweis:
+            'Ein bestehendes Exchange-Online-Postfach, z. B. ein freigegebenes Postfach. Von dieser Adresse wird gesendet.',
+          secretUnlesbar:
+            'Der gespeicherte Clientschlüssel lässt sich nicht mehr entschlüsseln (JWT_SECRET wurde geändert). Bitte neu eingeben.',
+          fehlerPflicht: 'Für Office 365 erforderlich.',
+          fehlerTenant: 'GUID oder Domain (z. B. firma.onmicrosoft.com).',
+          fehlerClientId: 'Die Anwendungs-ID ist eine GUID.',
+          anleitungTitel: 'Anleitung: App in Microsoft Entra ID anlegen',
+          schritt1:
+            'Im Microsoft Entra Admin Center (entra.microsoft.com) unter „App-Registrierungen“ → „Neue Registrierung“ eine App anlegen, z. B. „Castel Mailversand“. Kontotyp: nur dieses Organisationsverzeichnis. Keine Umleitungs-URI nötig.',
+          schritt2:
+            'Auf der Übersichtsseite der App die „Verzeichnis-ID (Mandant)“ und die „Anwendungs-ID (Client)“ kopieren und oben eintragen.',
+          schritt3:
+            'Unter „Zertifikate & Geheimnisse“ einen neuen geheimen Clientschlüssel erstellen und sofort den „Wert“ (nicht die Geheimnis-ID) kopieren. Ablaufdatum notieren: danach hier einen neuen eintragen.',
+          schritt4:
+            'Unter „API-Berechtigungen“ → „Berechtigung hinzufügen“ → „Microsoft Graph“ → „Anwendungsberechtigungen“ die Berechtigung „Mail.Send“ hinzufügen und „Administratorzustimmung erteilen“ klicken.',
+          schritt5:
+            'Als Absender ein lizenziertes oder freigegebenes Postfach eintragen, speichern und „Testmail senden“. Castel sendet über HTTPS (Port 443) an graph.microsoft.com, SMTP AUTH muss nicht aktiviert sein.',
+          einschraenken:
+            'Tipp: „Mail.Send“ erlaubt der App zunächst das Senden aus jedem Postfach. Ein Exchange-Admin kann das per Zugriffsrichtlinie (RBAC für Anwendungen bzw. ApplicationAccessPolicy) auf das Castel-Postfach beschränken.',
+        },
         host: 'Server (Host)',
         port: 'Port',
         portHinweis: '587 = STARTTLS, 465 = TLS, 25 = ohne Verschlüsselungszwang',
