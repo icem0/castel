@@ -23,6 +23,7 @@ import {
   setzeMailTransport,
   type MailNachricht,
 } from '../mail.js'
+import { SMTP_KEY, ladeSmtpKonfig, speichereSmtp, vergissSmtpCache } from '../smtp-einstellung.js'
 
 const HAT_DB = process.env['CASTEL_TEST_DB'] === '1' && Boolean(process.env['DATABASE_URL'])
 
@@ -81,7 +82,17 @@ async function aufraeumen(): Promise<void> {
   await db.delete(buchungen).where(eq(buchungen.artikelId, A))
   await db
     .delete(einstellungen)
-    .where(inArray(einstellungen.key, [MAIL_EINSTELLUNG_KEY, 'mail.letzterVersand']))
+    .where(inArray(einstellungen.key, [MAIL_EINSTELLUNG_KEY, 'mail.letzterVersand', SMTP_KEY]))
+  vergissSmtpCache()
+}
+
+const SMTP = {
+  aktiv: true,
+  host: 'smtp.example.com',
+  port: 587,
+  benutzer: 'castel',
+  absender: 'Castel <lager@example.com>',
+  sammelStunde: 7,
 }
 
 describe.skipIf(!HAT_DB)('Mindestbestand-Mail (Integration)', () => {
@@ -106,6 +117,7 @@ describe.skipIf(!HAT_DB)('Mindestbestand-Mail (Integration)', () => {
     await getDb().update(mindestbestandEreignisse).set({ konsumiertVonMail: true })
     gesendet = []
     kaputt = false
+    await speichereSmtp({ ...SMTP, passwort: 'geheim' })
   })
 
   afterAll(async () => {
@@ -192,5 +204,43 @@ describe.skipIf(!HAT_DB)('Mindestbestand-Mail (Integration)', () => {
     await schreibeMailEinstellung({ modus: 'taeglich', empfaenger: ['lager@example.com'] })
     expect(await sendeSammelmail(log)).toBe(1)
     expect(await versendet([id])).toEqual([true])
+  })
+
+  it('Absender kommt aus der SMTP-Einstellung der Oberfläche', async () => {
+    await schreibeMailEinstellung({ modus: 'sofort', empfaenger: ['lager@example.com'] })
+    const id = await ereignis()
+    await new SmtpMailGateway(log).dispatchMindestbestandEvent({
+      id,
+      artikelId: A,
+      standortId: S,
+      ausloeserBuchungId: `b-${id}`,
+      bestandDanach: 1,
+      mindestbestand: 4,
+      defizit: 3,
+      erstelltAm: new Date().toISOString(),
+    })
+    expect(gesendet[0]?.from).toBe('Castel <lager@example.com>')
+  })
+
+  it('SMTP-Einstellung: Passwort verschlüsselt, ohne neues Passwort bleibt es, leer löscht es', async () => {
+    const [roh] = await getDb()
+      .select({ value: einstellungen.value })
+      .from(einstellungen)
+      .where(eq(einstellungen.key, SMTP_KEY))
+    expect(roh?.value).not.toContain('geheim')
+    expect(await ladeSmtpKonfig()).toMatchObject({ quelle: 'ui', passwort: 'geheim' })
+
+    await speichereSmtp({ ...SMTP, host: 'mail.example.org' })
+    expect(await ladeSmtpKonfig()).toMatchObject({ host: 'mail.example.org', passwort: 'geheim' })
+
+    await speichereSmtp({ ...SMTP, passwort: '' })
+    expect((await ladeSmtpKonfig()).passwort).toBe('')
+  })
+
+  it('ohne gespeicherte Einstellung gilt die .env (hier: aus)', async () => {
+    await getDb().delete(einstellungen).where(eq(einstellungen.key, SMTP_KEY))
+    vergissSmtpCache()
+    const k = await ladeSmtpKonfig()
+    expect(k.quelle).toBe('env')
   })
 })
