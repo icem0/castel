@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   absenderGueltig,
+  smtpBereit,
+  zerlegeAbsender,
   ausGespeichert,
   entschluessele,
   oeffentlich,
@@ -83,10 +85,14 @@ describe('Eingabe-Validierung', () => {
   })
 
   it('lehnt Header-Injection, fremde Felder und fehlenden Host ab', () => {
-    expect(smtpEingabeSchema.safeParse({ ...gut, host: 'smtp.example.com\r\nX' }).success).toBe(false)
+    expect(smtpEingabeSchema.safeParse({ ...gut, host: 'smtp.example.com\r\nX' }).success).toBe(
+      false,
+    )
     expect(smtpEingabeSchema.safeParse({ ...gut, host: 'a b' }).success).toBe(false)
     expect(smtpEingabeSchema.safeParse({ ...gut, passwort: 'a\nb' }).success).toBe(false)
-    expect(smtpEingabeSchema.safeParse({ ...gut, absender: 'x@y.de\r\nBcc: z@y.de' }).success).toBe(false)
+    expect(smtpEingabeSchema.safeParse({ ...gut, absender: 'x@y.de\r\nBcc: z@y.de' }).success).toBe(
+      false,
+    )
     expect(smtpEingabeSchema.safeParse({ ...gut, extra: 1 }).success).toBe(false)
     expect(smtpEingabeSchema.safeParse({ ...gut, host: '' }).success).toBe(false)
     expect(smtpEingabeSchema.safeParse({ ...gut, host: '', aktiv: false }).success).toBe(true)
@@ -98,5 +104,79 @@ describe('Eingabe-Validierung', () => {
     expect(absenderGueltig('Castel <lager@example.com>')).toBe(true)
     expect(absenderGueltig('kein-at')).toBe(false)
     expect(absenderGueltig('<lager@example.com>')).toBe(false)
+  })
+})
+
+describe('Office 365', () => {
+  const GUID = '11111111-2222-3333-4444-555555555555'
+  const o365 = {
+    aktiv: true,
+    methode: 'office365' as const,
+    host: '',
+    port: 587,
+    benutzer: '',
+    absender: 'Castel <lager@contoso.com>',
+    sammelStunde: 7,
+    tenantId: 'contoso.onmicrosoft.com',
+    clientId: GUID,
+    clientSecret: 'secret-wert',
+  }
+
+  it('Eingabe: kein Host nötig, Tenant und Client-ID werden geprüft', () => {
+    expect(smtpEingabeSchema.safeParse(o365).success).toBe(true)
+    expect(smtpEingabeSchema.safeParse({ ...o365, tenantId: GUID }).success).toBe(true)
+    expect(smtpEingabeSchema.safeParse({ ...o365, tenantId: '' }).success).toBe(false)
+    expect(smtpEingabeSchema.safeParse({ ...o365, tenantId: 'a/b' }).success).toBe(false)
+    expect(smtpEingabeSchema.safeParse({ ...o365, clientId: 'keine-guid' }).success).toBe(false)
+    expect(smtpEingabeSchema.safeParse({ ...o365, clientSecret: 'a\r\nb' }).success).toBe(false)
+    expect(smtpEingabeSchema.safeParse({ ...o365, methode: 'exchange' }).success).toBe(false)
+  })
+
+  it('alte gespeicherte Zeilen ohne Methode gelten als SMTP', () => {
+    const k = ausGespeichert(
+      {
+        aktiv: true,
+        host: 'smtp.example.com',
+        port: 587,
+        benutzer: '',
+        passwort: null,
+        absender: 'a@b.de',
+        sammelStunde: 7,
+      },
+      SECRET_A,
+    )
+    expect(k).toMatchObject({ methode: 'smtp', clientSecret: '', clientSecretUnlesbar: false })
+    expect(smtpBereit(k)).toBe(true)
+  })
+
+  it('Secret verschlüsselt, bereit nur mit Secret, öffentlich ohne Secret', () => {
+    const { clientSecret, ...rest } = o365
+    const k = ausGespeichert(
+      { ...rest, passwort: null, clientSecret: verschluessele(clientSecret, SECRET_A) },
+      SECRET_A,
+    )
+    expect(k.clientSecret).toBe('secret-wert')
+    expect(smtpBereit(k)).toBe(true)
+    expect(smtpBereit({ ...k, clientSecret: '' })).toBe(false)
+    const o = oeffentlich(k)
+    expect(JSON.stringify(o)).not.toContain('secret-wert')
+    expect(o).toMatchObject({ methode: 'office365', clientSecretGesetzt: true, konfiguriert: true })
+
+    const falsch = ausGespeichert(
+      { ...rest, passwort: null, clientSecret: verschluessele(clientSecret, SECRET_A) },
+      SECRET_B,
+    )
+    expect(falsch).toMatchObject({ clientSecret: '', clientSecretUnlesbar: true })
+  })
+
+  it('zerlegeAbsender', () => {
+    expect(zerlegeAbsender('Castel <lager@contoso.com>')).toEqual({
+      name: 'Castel',
+      adresse: 'lager@contoso.com',
+    })
+    expect(zerlegeAbsender('lager@contoso.com')).toEqual({
+      name: null,
+      adresse: 'lager@contoso.com',
+    })
   })
 })

@@ -52,16 +52,16 @@ Die Details (Fundstelle, Angriffspfad, Empfehlung) stehen ausschließlich in
 | Bereich | zuletzt geprüft (Commit-SHA) | Datum | offen | behoben | angenommen | Fehlbefund |
 |---------|------------------------------|-------|-------|---------|------------|------------|
 | A Authentifizierung / Sessions / Tokens | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
-| B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 → v1.1.69 → v1.1.82 → v1.1.83 | 2026-12-14 | 0 | 16 | 4 | 2 |
-| C Input-Validierung / Injection | 42b01858 → 326cd4d → v1.1.69 → v1.1.83 | 2026-12-14 | 0 | 2 | 0 | 0 |
+| B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 → v1.1.69 → v1.1.82 → v1.1.83 → v1.1.84 | 2026-12-14 | 0 | 16 | 4 | 2 |
+| C Input-Validierung / Injection | 42b01858 → 326cd4d → v1.1.69 → v1.1.83 → v1.1.84 | 2026-12-14 | 0 | 2 | 0 | 0 |
 | D Frontend (XSS, CSP, lokale Speicherung) | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 2 | 3 | 0 |
 | E HTTP-Hardening | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
-| F Secrets / Config | 42b01858 → 326cd4d → v1.1.82 → v1.1.83 | 2026-12-14 | 0 | 0 | 0 | 0 |
+| F Secrets / Config | 42b01858 → 326cd4d → v1.1.82 → v1.1.83 → v1.1.84 | 2026-12-14 | 0 | 0 | 0 | 0 |
 | G Dateien (Upload / Download / Pfade) | 42b01858 → 326cd4d → 9052d14 → v1.1.69 → v1.1.82 | 2026-12-11 | 0 | 1 | 1 | 0 |
 | H Abhängigkeiten | 42b01858 → 326cd4d → 9052d14 → v1.1.82 | 2026-12-11 | 0 | 1 | 1 | 0 |
 | I Docker / Compose | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 0 | 1 | 0 |
 | J CI / CD | 42b01858 → 326cd4d → 9052d14 → v1.1.82 | 2026-12-11 | 0 | 3 | 0 | 0 |
-| K Logging / personenbezogene Daten | 42b01858 → 326cd4d → v1.1.82 → v1.1.83 | 2026-12-14 | 0 | 0 | 1 | 0 |
+| K Logging / personenbezogene Daten | 42b01858 → 326cd4d → v1.1.82 → v1.1.83 → v1.1.84 | 2026-12-14 | 0 | 0 | 1 | 0 |
 | **Gesamt** | 42b01858 → 326cd4d → 9052d14 → v1.1.82 | 2026-12-11 | **0** | **35** | **11** | **2** |
 
 Route-recheck 2026-11-26 (`8d77c82`): The settings menu was redesigned — new
@@ -171,6 +171,24 @@ and K re-checked for the changed files.
   ciphertext. `.env` `MAIL_*` stays as fallback until the first save.
 * K: no new log output with credentials; SMTP errors keep the short
   `fehlerText` form.
+No new open findings.
+
+Recheck 2026-12-14 (v1.1.84, Office 365 sign-in for mail): areas B, C, F
+and K re-checked for the changed files.
+* B: no new route. `PUT /api/admin/mail/smtp` (admin, zod `.strict()`)
+  accepts `methode`, `tenantId`, `clientId`, `clientSecret`; the audit entry
+  `mail.smtp` records method, tenant, client ID and whether the secret
+  changed, never the secret. Integration test checks response, stored row
+  and audit for the secret.
+* C: tenant is a GUID or domain, client ID a GUID, secret without CR/LF
+  (max. 512). Both are URL-encoded before use; the token and Graph hosts are
+  fixed (`login.microsoftonline.com`, `graph.microsoft.com`), only the
+  tenant path segment and the sender mailbox come from admin input.
+* F: the client secret is encrypted like the SMTP password (AES-256-GCM,
+  HKDF from `JWT_SECRET`) and never returned. The access token lives only in
+  process memory and is dropped when the settings change.
+* K: Office 365 errors are mapped to fixed German texts with the AADSTS or
+  Graph error code; Microsoft's raw response body is not logged or stored.
 No new open findings.
 
 ## Regeln für Wiederholungsläufe

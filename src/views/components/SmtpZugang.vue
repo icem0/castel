@@ -1,16 +1,21 @@
 <script setup lang="ts">
-// Admin form: SMTP access for outgoing mail (host, port, login, password,
-// sender, digest hour). Stored server-wide; the server encrypts the password
-// and never sends it back, so the field stays empty and only says whether a
-// password is stored. Leaving it empty keeps the stored one.
+// Admin form: access for outgoing mail. Method "smtp" (host, port, login,
+// password) or "office365" (Entra ID app: tenant, client ID, client secret;
+// sent via Microsoft Graph). Sender and digest hour apply to both. Stored
+// server-wide; the server encrypts password and secret and never sends them
+// back, so those fields stay empty and only say whether a value is stored.
+// Leaving them empty keeps the stored value.
 
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { apiFetch } from '../../auth/api'
 
+export type MailMethode = 'smtp' | 'office365'
+
 export interface SmtpZustand {
   quelle: 'ui' | 'env'
   aktiv: boolean
+  methode: MailMethode
   konfiguriert: boolean
   host: string | null
   port: number
@@ -19,6 +24,10 @@ export interface SmtpZustand {
   sammelStunde: number
   passwortGesetzt: boolean
   passwortUnlesbar: boolean
+  tenantId: string
+  clientId: string
+  clientSecretGesetzt: boolean
+  clientSecretUnlesbar: boolean
 }
 
 const props = defineProps<{ smtp: SmtpZustand }>()
@@ -26,6 +35,10 @@ const emit = defineEmits<{ gespeichert: [] }>()
 const { t } = useI18n()
 
 const aktiv = ref(false)
+const methode = ref<MailMethode>('smtp')
+const tenantId = ref('')
+const clientId = ref('')
+const clientSecret = ref('')
 const host = ref('')
 const port = ref(587)
 const benutzer = ref('')
@@ -39,6 +52,10 @@ const meldung = ref<string | null>(null)
 
 function uebernehmen(s: SmtpZustand): void {
   aktiv.value = s.aktiv
+  methode.value = s.methode ?? 'smtp'
+  tenantId.value = s.tenantId ?? ''
+  clientId.value = s.clientId ?? ''
+  clientSecret.value = ''
   host.value = s.host ?? ''
   port.value = s.port
   benutzer.value = s.benutzer
@@ -53,10 +70,14 @@ watch(() => props.smtp, uebernehmen, { immediate: true })
 const HOST_RE = /^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$|^\[[0-9A-Fa-f:.]+\]$/
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
 const NAME_ADRESSE_RE = /^([^<>\r\n"]{1,100}) <([^\s@<>]+@[^\s@<>]+\.[^\s@<>]+)>$/
+const GUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
+const DOMAIN_RE = /^(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/
+
+const istO365 = computed(() => methode.value === 'office365')
 
 const hostFehler = computed(() => {
   const h = host.value.trim()
-  if (h === '') return aktiv.value ? t('view.benach.smtp.fehlerHostFehlt') : null
+  if (h === '') return aktiv.value && !istO365.value ? t('view.benach.smtp.fehlerHostFehlt') : null
   return HOST_RE.test(h) ? null : t('view.benach.smtp.fehlerHost')
 })
 const portFehler = computed(() =>
@@ -75,9 +96,28 @@ const stundeFehler = computed(() =>
     ? null
     : t('view.benach.smtp.fehlerStunde'),
 )
-const gueltig = computed(
-  () => !hostFehler.value && !portFehler.value && !absenderFehler.value && !stundeFehler.value,
+const tenantFehler = computed(() => {
+  const v = tenantId.value.trim()
+  if (v === '')
+    return aktiv.value && istO365.value ? t('view.benach.smtp.o365.fehlerPflicht') : null
+  return GUID_RE.test(v) || DOMAIN_RE.test(v) ? null : t('view.benach.smtp.o365.fehlerTenant')
+})
+const clientIdFehler = computed(() => {
+  const v = clientId.value.trim()
+  if (v === '')
+    return aktiv.value && istO365.value ? t('view.benach.smtp.o365.fehlerPflicht') : null
+  return GUID_RE.test(v) ? null : t('view.benach.smtp.o365.fehlerClientId')
+})
+const secretFehler = computed(() =>
+  aktiv.value && istO365.value && clientSecret.value === '' && !props.smtp.clientSecretGesetzt
+    ? t('view.benach.smtp.o365.fehlerPflicht')
+    : null,
 )
+const gueltig = computed(() => {
+  if (absenderFehler.value || stundeFehler.value) return false
+  if (istO365.value) return !tenantFehler.value && !clientIdFehler.value && !secretFehler.value
+  return !hostFehler.value && !portFehler.value
+})
 
 async function speichern(): Promise<void> {
   if (!gueltig.value) return
@@ -86,18 +126,23 @@ async function speichern(): Promise<void> {
   meldung.value = null
   const body: Record<string, unknown> = {
     aktiv: aktiv.value,
+    methode: methode.value,
     host: host.value.trim(),
     port: port.value,
     benutzer: benutzer.value.trim(),
     absender: absender.value.trim(),
     sammelStunde: sammelStunde.value,
+    tenantId: tenantId.value.trim(),
+    clientId: clientId.value.trim(),
   }
-  // Omitted = keep the stored password; '' = remove it.
+  // Omitted = keep the stored password / secret; '' = remove the password.
   if (passwortEntfernen.value) body['passwort'] = ''
   else if (passwort.value !== '') body['passwort'] = passwort.value
+  if (clientSecret.value !== '') body['clientSecret'] = clientSecret.value
   try {
     await apiFetch('/api/admin/mail/smtp', { method: 'PUT', body: JSON.stringify(body) })
     passwort.value = ''
+    clientSecret.value = ''
     meldung.value = t('view.benach.smtp.gespeichert')
     emit('gespeichert')
   } catch (e) {
@@ -118,12 +163,108 @@ async function speichern(): Promise<void> {
       {{ t('view.benach.smtp.passwortUnlesbar') }}
     </p>
 
+    <p
+      v-if="smtp.clientSecretUnlesbar && istO365"
+      class="fehler"
+      role="alert"
+      data-test="o365-unlesbar"
+    >
+      {{ t('view.benach.smtp.o365.secretUnlesbar') }}
+    </p>
+
     <label class="check">
       <input v-model="aktiv" type="checkbox" data-test="smtp-aktiv" />
       <span>{{ t('view.benach.smtp.aktiv') }}</span>
     </label>
 
-    <div class="grid">
+    <fieldset class="methode">
+      <legend>{{ t('view.benach.smtp.methode') }}</legend>
+      <label class="check">
+        <input v-model="methode" type="radio" value="smtp" data-test="methode-smtp" />
+        <span>{{ t('view.benach.smtp.methodeSmtp') }}</span>
+      </label>
+      <label class="check">
+        <input v-model="methode" type="radio" value="office365" data-test="methode-o365" />
+        <span>{{ t('view.benach.smtp.methodeO365') }}</span>
+      </label>
+    </fieldset>
+
+    <div v-if="istO365" class="grid" data-test="o365-felder">
+      <label class="feld">
+        <span>{{ t('view.benach.smtp.o365.tenantId') }}</span>
+        <input
+          v-model="tenantId"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="contoso.onmicrosoft.com"
+          data-test="o365-tenant"
+        />
+        <small v-if="tenantFehler" class="fehler">{{ tenantFehler }}</small>
+      </label>
+      <label class="feld">
+        <span>{{ t('view.benach.smtp.o365.clientId') }}</span>
+        <input
+          v-model="clientId"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="00000000-0000-0000-0000-000000000000"
+          data-test="o365-client"
+        />
+        <small v-if="clientIdFehler" class="fehler">{{ clientIdFehler }}</small>
+      </label>
+      <label class="feld">
+        <span>{{ t('view.benach.smtp.o365.clientSecret') }}</span>
+        <input
+          v-model="clientSecret"
+          type="password"
+          autocomplete="new-password"
+          :placeholder="smtp.clientSecretGesetzt ? t('view.benach.smtp.passwortGespeichert') : ''"
+          data-test="o365-secret"
+        />
+        <small v-if="secretFehler" class="fehler">{{ secretFehler }}</small>
+      </label>
+      <label class="feld">
+        <span>{{ t('view.benach.smtp.o365.absender') }}</span>
+        <input
+          v-model="absender"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Castel <lager@contoso.com>"
+          data-test="smtp-absender"
+        />
+        <small class="hint">{{ t('view.benach.smtp.o365.absenderHinweis') }}</small>
+        <small v-if="absenderFehler" class="fehler">{{ absenderFehler }}</small>
+      </label>
+      <label class="feld">
+        <span>{{ t('view.benach.smtp.sammelStunde') }}</span>
+        <input
+          v-model.number="sammelStunde"
+          type="number"
+          min="0"
+          max="23"
+          inputmode="numeric"
+          data-test="smtp-stunde"
+        />
+        <small v-if="stundeFehler" class="fehler">{{ stundeFehler }}</small>
+      </label>
+    </div>
+
+    <details v-if="istO365" class="anleitung" data-test="o365-anleitung">
+      <summary>{{ t('view.benach.smtp.o365.anleitungTitel') }}</summary>
+      <ol>
+        <li>{{ t('view.benach.smtp.o365.schritt1') }}</li>
+        <li>{{ t('view.benach.smtp.o365.schritt2') }}</li>
+        <li>{{ t('view.benach.smtp.o365.schritt3') }}</li>
+        <li>{{ t('view.benach.smtp.o365.schritt4') }}</li>
+        <li>{{ t('view.benach.smtp.o365.schritt5') }}</li>
+      </ol>
+      <p class="hint">{{ t('view.benach.smtp.o365.einschraenken') }}</p>
+    </details>
+
+    <div v-else class="grid">
       <label class="feld">
         <span>{{ t('view.benach.smtp.host') }}</span>
         <input
@@ -240,6 +381,29 @@ async function speichern(): Promise<void> {
   align-items: center;
   gap: var(--space-2);
   margin-bottom: var(--space-3);
+}
+.methode {
+  border: 0;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.methode legend {
+  margin-bottom: var(--space-2);
+}
+.methode .check {
+  margin-bottom: 0;
+}
+.anleitung {
+  margin-bottom: var(--space-3);
+}
+.anleitung ol {
+  padding-left: var(--space-5);
+}
+.anleitung li {
+  margin-bottom: var(--space-1);
 }
 .actions {
   display: flex;
