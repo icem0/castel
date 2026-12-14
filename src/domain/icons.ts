@@ -229,6 +229,9 @@ export const ICONS: Record<string, string> = {
   pfeilRunter: '<path d="M12 5v14"/>' + '<path d="m6 13 6 6 6-6"/>',
   chevronRechts: '<path d="m9 6 6 6-6 6"/>',
   chevronRunter: '<path d="m6 9 6 6 6-6"/>',
+  // Push pin: a commission pinned to the top of the booking dropdown.
+  pin:
+    '<path d="M9 3h6"/>' + '<path d="M10 3v5.5L7 13v2h10v-2l-3-4.5V3"/>' + '<path d="M12 15v6"/>',
 }
 
 /** Names of all icons in the set; handy for tests and pickers. */
