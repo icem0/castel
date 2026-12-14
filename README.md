@@ -260,7 +260,7 @@ The restore validates the dump first (file exists, > 0 bytes, `PGDMP` header), c
 
 **Restore from a downloaded ZIP:** Under *Restore a backup from a file* you can upload a previously downloaded backup ZIP — the emergency path when the server has been set up from scratch and the `backups-data` volume is empty. The file is streamed (500 MB limit), validated and stored in the backup folder; it then also shows up in the list and can be restored again.
 
-> **Note:** A restore replaces the entire database — including the user accounts. Your own admin account is restored automatically if the backup did not contain it yet. The deployment configuration (`.env`, `JWT_SECRET`, SMTP) is **not** part of the backup; after a restore onto a fresh server these values must be set identically, otherwise all sessions are invalid.
+> **Note:** A restore replaces the entire database — including the user accounts. Your own admin account is restored automatically if the backup did not contain it yet. The deployment configuration (`.env`, `JWT_SECRET`) is **not** part of the backup (the mail server set in the settings is; its password can only be read with the same `JWT_SECRET`); after a restore onto a fresh server these values must be set identically, otherwise all sessions are invalid.
 
 ### What happens on the host
 

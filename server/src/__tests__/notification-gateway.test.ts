@@ -2,12 +2,12 @@
 //
 // Wir verifizieren die Schnittstelle: das `LogNotificationGateway`
 // loggt Events; der SMTP-Versand ist in mail.test.ts getestet.
-// `buildNotificationGateway` wählt anhand der Mail-Config die richtige
-// Implementierung.
+// `MailOderLogGateway` entscheidet pro Event anhand der SMTP-Einstellung.
 
 import { describe, expect, it, vi } from 'vitest'
 import {
   LogNotificationGateway,
+  MailOderLogGateway,
   buildNotificationGateway,
   type MindestbestandEvent,
 } from '../services/notification-gateway.js'
@@ -50,45 +50,29 @@ describe('LogNotificationGateway', () => {
   })
 })
 
-describe('buildNotificationGateway', () => {
-  it('mailEnabled=false → LogNotificationGateway', () => {
-    const gw = buildNotificationGateway({
-      mailEnabled: false,
-      smtp: {
-        host: '',
-        port: 587,
-        user: '',
-        pass: '',
-        from: '',
-        dailyDigestHour: 7,
-      },
-      logger: { info: () => {}, warn: () => {}, error: () => {} },
-    })
-    expect(gw.name).toBe('log')
+describe('MailOderLogGateway', () => {
+  it('ohne eingerichtetes SMTP wird nur geloggt', async () => {
+    const info = vi.fn()
+    const gw = new MailOderLogGateway({ info, warn: vi.fn(), error: vi.fn() }, async () => false)
+    await gw.dispatchMindestbestandEvent(sampleEvent)
+    expect(info).toHaveBeenCalledTimes(1)
   })
 
-  it('mailEnabled=true mit SMTP-Host → SmtpMailGateway', () => {
-    const gw = buildNotificationGateway({
-      mailEnabled: true,
-      smtp: {
-        host: 'smtp.example.com',
-        port: 587,
-        user: 'u',
-        pass: 'p',
-        from: 'castel@example.com',
-        dailyDigestHour: 7,
-      },
-      logger: { info: () => {}, warn: () => {}, error: () => {} },
+  it('nicht lesbare SMTP-Einstellung: Fehler loggen, Event trotzdem ins Log, nie werfen', async () => {
+    const info = vi.fn()
+    const error = vi.fn()
+    const gw = new MailOderLogGateway({ info, warn: vi.fn(), error }, async () => {
+      throw new Error('DB weg')
     })
-    expect(gw.name).toBe('smtp')
+    await expect(gw.dispatchMindestbestandEvent(sampleEvent)).resolves.toBeUndefined()
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(info).toHaveBeenCalledTimes(1)
   })
 
-  it('mailEnabled=true ohne SMTP-Host bleibt beim Log', () => {
+  it('buildNotificationGateway liefert den umschaltenden Gateway', () => {
     const gw = buildNotificationGateway({
-      mailEnabled: true,
-      smtp: { host: '', port: 587, user: '', pass: '', from: '', dailyDigestHour: 7 },
       logger: { info: () => {}, warn: () => {}, error: () => {} },
     })
-    expect(gw.name).toBe('log')
+    expect(gw.name).toBe('mail-oder-log')
   })
 })

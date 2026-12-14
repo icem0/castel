@@ -2,16 +2,16 @@
 //
 //   GET  /api/admin/mail             -> SMTP status (no secrets), setting, last send
 //   PUT  /api/admin/mail/einstellung -> recipients and mode (aus/sofort/taeglich)
+//   PUT  /api/admin/mail/smtp        -> SMTP access (host, login, password, sender)
 //   POST /api/admin/mail/test        -> test mail to the recipients
 //
-// SMTP host, login and sender come only from .env; this API can neither
-// read nor change them.
+// The SMTP password is stored encrypted (services/smtp-einstellung.ts) and
+// never returned; responses only say whether one is set.
 
 import { randomUUID } from 'node:crypto'
 import type { FastifyInstance } from 'fastify'
 import { getDb } from '../db/client.js'
 import { auditLog } from '../db/schema.js'
-import { config } from '../config/config.js'
 import {
   empfaengerFuer,
   leseMailEinstellung,
@@ -21,6 +21,12 @@ import {
   sendeTestmail,
   smtpKonfiguriert,
 } from '../services/mail.js'
+import {
+  ladeSmtpKonfig,
+  oeffentlich,
+  smtpEingabeSchema,
+  speichereSmtp,
+} from '../services/smtp-einstellung.js'
 
 const TEST_COOLDOWN_MS = 30_000
 
@@ -30,13 +36,7 @@ export async function mailRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/admin/mail', { preHandler: app.requireAdmin }, async (_req, reply) => {
     const einstellung = await leseMailEinstellung()
     return reply.send({
-      smtp: {
-        konfiguriert: smtpKonfiguriert(),
-        host: config.MAIL_SMTP_HOST || null,
-        port: config.MAIL_SMTP_PORT,
-        absender: config.MAIL_FROM,
-        sammelStunde: config.MAIL_DAILY_DIGEST_HOUR,
-      },
+      smtp: oeffentlich(await ladeSmtpKonfig()),
       einstellung,
       // Effective recipients (empty setting = all active admins).
       empfaenger: await empfaengerFuer(einstellung),
@@ -64,11 +64,41 @@ export async function mailRoutes(app: FastifyInstance): Promise<void> {
     return reply.send(await leseMailEinstellung())
   })
 
+  app.put('/api/admin/mail/smtp', { preHandler: app.requireAdmin }, async (req, reply) => {
+    const parsed = smtpEingabeSchema.safeParse(req.body)
+    if (!parsed.success) {
+      // Issues carry only paths and messages, never the submitted values.
+      return reply.code(400).send({
+        code: 'VALIDATION',
+        issues: parsed.error.issues.map((i) => ({ path: i.path, message: i.message })),
+      })
+    }
+    const { passwortGeaendert } = await speichereSmtp(parsed.data)
+    await getDb()
+      .insert(auditLog)
+      .values({
+        id: randomUUID(),
+        aktion: 'mail.smtp',
+        entitaet: 'einstellung',
+        entitaetId: 'mail.smtp',
+        benutzerId: req.authUser?.sub ?? null,
+        // No password, not even its length.
+        daten: {
+          aktiv: parsed.data.aktiv,
+          host: parsed.data.host,
+          port: parsed.data.port,
+          passwortGeaendert,
+        },
+        zeit: new Date(),
+      })
+    return reply.send(oeffentlich(await ladeSmtpKonfig()))
+  })
+
   app.post('/api/admin/mail/test', { preHandler: app.requireAdmin }, async (req, reply) => {
-    if (!smtpKonfiguriert()) {
+    if (!(await smtpKonfiguriert())) {
       return reply
         .code(409)
-        .send({ code: 'MAIL_AUS', message: 'MAIL_ENABLED/MAIL_SMTP_HOST fehlen in der .env' })
+        .send({ code: 'MAIL_AUS', message: 'Mailversand ist nicht eingerichtet (SMTP-Zugang fehlt)' })
     }
     const jetzt = Date.now()
     if (jetzt - letzterTest < TEST_COOLDOWN_MS) {

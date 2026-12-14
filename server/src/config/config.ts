@@ -166,9 +166,9 @@ const schema = z.object({
   // nicht aufgeraeumt (Audit-Spur bleibt vollstaendig).
   DATANORM_CLEANUP_TAGE: z.coerce.number().int().positive().default(730),
 
-  // Mail for low-stock alerts. MAIL_ENABLED=false (default) → log gateway
-  // only. MAIL_ENABLED=true with a host → SMTP (services/mail.ts). Mode and
-  // recipients are an admin setting (einstellungen `mail.mindestbestand`).
+  // Legacy fallback for SMTP access. Since v1.1.83 admins set it in the UI
+  // (services/smtp-einstellung.ts); these values apply only while nothing is
+  // saved there.
   MAIL_ENABLED: z
     .string()
     .default('false')

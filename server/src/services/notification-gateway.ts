@@ -8,11 +8,13 @@
 // Schnittstelle für weitere Kanäle (z. B. tägliche Sammel-Mail an
 // Admins), die OHNE Schema-Bruch nachgerüstet werden sollen.
 //
-// Implementations: `LogNotificationGateway` (default, pino log only) and
-// `SmtpMailGateway` in services/mail.ts (MAIL_ENABLED=true with SMTP host).
+// Implementations: `LogNotificationGateway` (pino log only), `SmtpMailGateway`
+// in services/mail.ts, and `MailOderLogGateway`, which picks one of the two
+// per event depending on the current SMTP settings (admin UI or .env).
 
 import type { FastifyBaseLogger } from 'fastify'
 import { SmtpMailGateway } from './mail.js'
+import { ladeSmtpKonfig, smtpBereit } from './smtp-einstellung.js'
 
 /**
  * Reduzierte Form eines Mindestbestand-Ereignisses, wie sie an externe
@@ -75,29 +77,36 @@ export class LogNotificationGateway implements NotificationGateway {
   }
 }
 
-export interface SmtpGatewayOptions {
-  host: string
-  port: number
-  user: string
-  pass: string
-  from: string
-  /** Hour (0–23) at which the daily digest is sent. */
-  dailyDigestHour: number
+/**
+ * Decides per event: SMTP set up (UI or .env) -> mail, otherwise log only.
+ * So SMTP can be configured in the UI without restarting the API.
+ */
+export class MailOderLogGateway implements NotificationGateway {
+  readonly name = 'mail-oder-log'
+  private readonly log: LogNotificationGateway
+  private readonly smtp: SmtpMailGateway
+
+  constructor(
+    private readonly logger: Pick<FastifyBaseLogger, 'info' | 'warn' | 'error'>,
+    private readonly bereit: () => Promise<boolean> = async () => smtpBereit(await ladeSmtpKonfig()),
+  ) {
+    this.log = new LogNotificationGateway(logger)
+    this.smtp = new SmtpMailGateway(logger)
+  }
+
+  async dispatchMindestbestandEvent(event: MindestbestandEvent): Promise<void> {
+    let mail = false
+    try {
+      mail = await this.bereit()
+    } catch (err) {
+      this.logger.error({ err }, '[mail] SMTP-Einstellung nicht lesbar')
+    }
+    await (mail ? this.smtp : this.log).dispatchMindestbestandEvent(event)
+  }
 }
 
-/**
- * Factory: wählt anhand der Mail-Config die passende Implementierung.
- * Default: LogNotificationGateway. Mit `MAIL_ENABLED=true` und gesetztem
- * SMTP-Host verschickt `SmtpMailGateway` (services/mail.ts) Mails; ob
- * sofort oder als Tages-Sammelmail, entscheidet die Admin-Einstellung.
- */
 export function buildNotificationGateway(opts: {
-  mailEnabled: boolean
-  smtp: SmtpGatewayOptions
   logger: Pick<FastifyBaseLogger, 'info' | 'warn' | 'error'>
 }): NotificationGateway {
-  if (opts.mailEnabled && opts.smtp.host !== '') {
-    return new SmtpMailGateway(opts.logger)
-  }
-  return new LogNotificationGateway(opts.logger)
+  return new MailOderLogGateway(opts.logger)
 }
