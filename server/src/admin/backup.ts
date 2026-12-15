@@ -828,6 +828,10 @@ async function pruefeDumpVersion(
  * prueft den User bei jedem Request, der Admin waere also sofort
  * ausgesperrt (kein Login moeglich, weil der Account fehlt).
  *
+ * Existiert die ID im Dump, bekommt die Zeile den aktuellen Passwort-Hash,
+ * die Rollen und das Aktiv-Flag von vor dem Restore — sonst gaelte nach dem
+ * Restore das Passwort aus der Zeit des Backups.
+ *
  * Faellt die Ziel-ID unter, wird die Zeile neu eingefuegt. Existiert die
  * Mail-Adresse schon (Konto nach dem Backup geloescht und neu angelegt),
  * wird die bestehende Zeile uebernommen — Passwort-Hash, Rolle und
@@ -840,13 +844,31 @@ export async function stelleUserWiederHer(u: BewahrterUser): Promise<boolean> {
   const vorhanden = await db.select().from(users).where(eq(users.id, u.id)).limit(1)
   const row = vorhanden[0]
   if (row) {
-    // Der User existiert — nur ein deaktivierter Stand wuerde ihn
-    // aussperren (der ausfuehrende Admin ist per Definition aktiv).
-    if (!row.aktiv) {
-      await db.update(users).set({ aktiv: true }).where(eq(users.id, u.id))
-      return true
+    // The account exists in the dump, but with the credentials and roles of
+    // the backup's point in time. Keeping those would lock the acting admin
+    // out with an old password (or without the admin role), so the current
+    // state read before the restore wins.
+    const rollenGleich =
+      normalisiereRollen(row.rollen).join(',') === normalisiereRollen(u.rollen).join(',')
+    if (
+      row.aktiv &&
+      row.passwordHash === u.passwordHash &&
+      row.mustChangePassword === u.mustChangePassword &&
+      rollenGleich
+    ) {
+      return false
     }
-    return false
+    await db
+      .update(users)
+      .set({
+        passwordHash: u.passwordHash,
+        rolle: u.rolle,
+        rollen: u.rollen,
+        aktiv: true,
+        mustChangePassword: u.mustChangePassword,
+      })
+      .where(eq(users.id, u.id))
+    return true
   }
   const gleicheMail = await db
     .select()

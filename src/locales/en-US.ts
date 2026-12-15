@@ -1363,7 +1363,7 @@ export default {
       loeschenFrage: 'Really delete {name}?',
       restoreFrage: 'Really restore {name}? This will overwrite all current data irreversibly.',
       restoreFrage2:
-        'Are you sure? Last chance — restoring replaces the entire database. Device sync pauses while it runs.',
+        'Are you sure? Last chance — restoring replaces the entire database. Device sync pauses while it runs. User accounts come from the backup, with the passwords they had back then. Your own account keeps its current password and your roles.',
       restoreErfolg: 'Restore of {name} complete.',
       restoreFehlgeschlagen: 'Restore failed.',
       restoreTimeout: 'Restore takes too long (timeout). Please check the server status.',
