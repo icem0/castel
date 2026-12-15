@@ -286,6 +286,16 @@ Im Bucket bleiben die neuesten `BACKUP_S3_KEEP` Backups, ältere werden gelösch
 
 Dass Backup und Restore zusammenpassen, prüft ein Integrationstest in der CI bei jedem PR: Er erzeugt ein Backup, spielt es in eine frische Datenbank ein und vergleicht die Zeilenzahl jeder Tabelle (`server/src/admin/__tests__/restore-probe.integration.test.ts`).
 
+### Passwort vergessen / niemand kann sich anmelden
+
+Auf dem Server im Castel-Ordner:
+
+```bash
+docker compose exec api node dist/cli/passwort-reset.js admin@example.com
+```
+
+Der Befehl gibt ein Einmalpasswort aus, aktiviert das Konto und verlangt nach der Anmeldung ein neues Passwort. Ist die Adresse unbekannt, listet er die vorhandenen Konten.
+
 ### Restore-Details
 
 In der Backup-Liste auf den roten „Einspielen“-Button des gewünschten Backups klicken. **Der API-Service muss nicht gestoppt werden** — der Restore läuft im laufenden API-Prozess, und währenddessen sind die Sync-Endpunkte (`/api/sync/push`, `/api/sync/snapshot`) gesperrt (HTTP 503). Ein gleichzeitiger Push würde sonst den Vor-Restore-Stand in die frisch eingespielten Tabellen zurückschreiben. Die Clients warten und pushern nach dem Restore erneut.
@@ -296,7 +306,7 @@ Der Restore validiert den Dump vorab (Datei vorhanden, > 0 Bytes, Header `PGDMP`
 
 **Restore aus einem heruntergeladenen ZIP:** Unter *Backup aus Datei einspielen* lässt sich ein zuvor heruntergeladenes Backup-ZIP hochladen — der Notfall-Weg, wenn der Server neu aufgesetzt wurde und das `backups-data`-Volume leer ist. Die Datei wird gestreamt (Limit 500 MB), geprüft und im Backup-Ordner abgelegt; sie steht danach auch in der Liste und kann erneut eingespielt werden.
 
-> **Achtung:** Ein Restore ersetzt die komplette Datenbank — inklusive der Benutzerkonten. Das eigene Admin-Konto wird dabei automatisch wiederhergestellt, falls es im Backup noch nicht enthalten war. Die Deployment-Konfiguration (`.env`, `JWT_SECRET`) ist **nicht** Teil des Backups (der Mailserver aus den Einstellungen schon, sein Passwort ist nur mit demselben `JWT_SECRET` lesbar); nach einem Restore auf einem frischen Server müssen diese Werte identisch gesetzt sein, sonst sind alle Sessions ungültig.
+> **Achtung:** Ein Restore ersetzt die komplette Datenbank — inklusive der Benutzerkonten. Das eigene Admin-Konto behält sein aktuelles Passwort und seine Rollen; fehlt es im Backup, wird es wieder angelegt. Alle anderen Konten haben danach den Stand (und die Passwörter) aus der Zeit des Backups. Die Deployment-Konfiguration (`.env`, `JWT_SECRET`) ist **nicht** Teil des Backups (der Mailserver aus den Einstellungen schon, sein Passwort ist nur mit demselben `JWT_SECRET` lesbar); nach einem Restore auf einem frischen Server müssen diese Werte identisch gesetzt sein, sonst sind alle Sessions ungültig.
 
 ### Was passiert auf dem Host
 
