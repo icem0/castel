@@ -19,6 +19,16 @@ export default {
       groupAnalyse: 'Analyse',
       groupTools: 'Tools',
     },
+    hilfe: {
+      button: 'Hilfe',
+      titel: 'Hilfe zu dieser Seite',
+      schliessen: 'Hilfe schließen',
+      keinText:
+        'Für diese Seite gibt es noch keinen eigenen Hilfetext. Die Grundlagen findest du unter „Erste Schritte“.',
+      ersteSchritte: 'Erste Schritte öffnen',
+      einstellungen:
+        'Das Verzeichnis aller Einstellungen. Oben kannst du nach einem Menüpunkt suchen; du siehst nur die Punkte, für die du die Berechtigung hast. Was hinter jedem Punkt steckt, steht hier darunter.',
+    },
     outboxAlter: {
       text: 'Einige Änderungen warten seit {seit} auf die Übertragung an den Server.',
       stunden: '{anzahl} Stunden',

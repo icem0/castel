@@ -11,7 +11,6 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { useSettingsStore } from '../stores/settings'
 import { useAuthStore } from '../stores/auth'
-import InfoHint from '../components/InfoHint.vue'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -48,7 +47,6 @@ async function themeAendern(e: Event): Promise<void> {
   <section class="view">
     <header class="view-head">
       <h1>{{ t('view.account.h1') }}</h1>
-      <InfoHint :text="t('view.account.be')" />
     </header>
 
     <div class="card quick-links">

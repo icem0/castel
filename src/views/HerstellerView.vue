@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import InfoHint from '../components/InfoHint.vue'
 // Hersteller-Verwaltung (Admin-only).
 //
 // Hersteller sind Stammdaten mit Bestellkontakt. Der Mindestbestandsalarm
@@ -147,7 +146,6 @@ function webHref(web: string): string {
   <section class="view">
     <header class="view-head">
       <h1>{{ t('view.hersteller.h1') }}</h1>
-      <InfoHint :text="t('view.hersteller.hint')" />
     </header>
 
     <div class="card">

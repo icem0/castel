@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import AppIcon from '../components/AppIcon.vue'
-import InfoHint from '../components/InfoHint.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
@@ -200,7 +199,6 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
   <section class="view">
     <header class="view-head">
       <h1>{{ t('view.artikel.h1') }}</h1>
-      <InfoHint :text="t('view.artikel.be')" />
       <div class="head-actions">
         <button
           v-if="standardStandort"

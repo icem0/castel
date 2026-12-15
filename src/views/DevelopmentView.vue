@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import AppIcon from '../components/AppIcon.vue'
-import InfoHint from '../components/InfoHint.vue'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -462,7 +461,6 @@ async function updateCheckLaden(): Promise<void> {
   <section class="view">
     <header class="view-head">
       <h1>{{ t('view.development.h1') }}</h1>
-      <InfoHint :text="t('view.development.intro')" />
     </header>
 
     <h2>{{ t('view.development.lokalerCache') }}</h2>

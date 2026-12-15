@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import InfoHint from '../components/InfoHint.vue'
 // Device storage: local mirror counts + a hard reset for every role.
 //
 // The local IndexedDB is a disposable mirror of the server (AGENTS.md: the
@@ -145,7 +144,6 @@ async function zuruecksetzenBestaetigen(): Promise<void> {
   <section class="view">
     <header class="view-head">
       <h1>{{ t('view.geraet.h1') }}</h1>
-      <InfoHint :text="t('view.geraet.intro')" />
     </header>
 
     <h2>{{ t('view.geraet.uebersicht') }}</h2>

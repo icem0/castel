@@ -30,6 +30,7 @@ import OnboardingTutorial from './components/OnboardingTutorial.vue'
 import AppToast from './components/AppToast.vue'
 import MindestbestandGlocke from './views/components/MindestbestandGlocke.vue'
 import AppIcon from './components/AppIcon.vue'
+import HilfeButton from './components/HilfeButton.vue'
 import OutboxAlterBanner from './components/OutboxAlterBanner.vue'
 import SyncPanel from './components/SyncPanel.vue'
 import VersionPanel from './components/VersionPanel.vue'
@@ -601,6 +602,7 @@ watch(
         </RouterLink>
       </nav>
       <div class="header-right">
+        <HilfeButton v-if="auth.istAngemeldet" />
         <RouterLink
           to="/einstellungen"
           class="settings-link"
@@ -912,12 +914,12 @@ watch(
 
 .settings-link {
   --icon-trail: 0;
-  --icon-size: 1.25rem;
+  --icon-size: 1.45rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   padding: 0;
   border-radius: var(--radius-sm);
   color: var(--text);

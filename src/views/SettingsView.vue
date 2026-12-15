@@ -5,8 +5,8 @@
 // Two navigation aids are built in:
 //   - A live filter at the very top: typing narrows the menu points in real
 //     time (label, explanation and category title are searched).
-//   - Every menu point carries an InfoHint badge to its right: hover shows the
-//     page's explanation, click/tap pins it open (touch devices, no hover).
+//   - The explanation of every visible menu point is listed in the central
+//     help panel (help button in the top bar, see `useSeitenHilfe`).
 //
 // Permission visibility stays client-side (`auth.hat`); the router gate keeps
 // direct calls safe, the menu just does not show points the user cannot open.
@@ -17,7 +17,7 @@ import { RouterLink } from 'vue-router'
 import { useSettingsStore } from '../stores/settings'
 import { useAuthStore } from '../stores/auth'
 import AppIcon from '../components/AppIcon.vue'
-import InfoHint from '../components/InfoHint.vue'
+import { useSeitenHilfe } from '../composables/useSeitenHilfe'
 
 const { t } = useI18n()
 const settings = useSettingsStore()
@@ -257,6 +257,13 @@ function matches(menu: MenuItem, sectionTitleKey: string, query: string): boolea
   return haystack.includes(query)
 }
 
+// Central help: one section per menu point the user may open.
+useSeitenHilfe(() =>
+  menus.flatMap((s) =>
+    s.items.filter(darfs).map((m) => ({ titel: t(m.labelKey), text: t(m.infoKey) })),
+  ),
+)
+
 const menuQuery = ref(props.initialQuery ?? '')
 
 const angeigt = computed(() => {
@@ -303,7 +310,6 @@ const angeigt = computed(() => {
           <RouterLink :to="m.to">
             <span class="icon-tile"><AppIcon :name="m.icon" /></span>{{ t(m.labelKey) }}
           </RouterLink>
-          <InfoHint :text="t(m.infoKey)" />
         </div>
       </div>
     </template>
@@ -350,10 +356,6 @@ const angeigt = computed(() => {
 }
 .menu-section .app-icon {
   color: var(--accent-text);
-}
-.menu-row .info-hint {
-  margin-left: auto;
-  flex: none;
 }
 .menu-search {
   display: block;

@@ -67,10 +67,16 @@ export const ICONS: Record<string, string> = {
     '<path d="M21 10.5v3"/>' +
     '<path d="m11.5 9-2 3h3l-2 3"/>',
 
+  // Cog wheel with eight teeth: the universally known settings symbol.
   einstellungen:
-    '<path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M5.6 18.4l1.6-1.6M16.8 7.2l1.6-1.6"/>' +
-    '<circle cx="12" cy="12" r="5"/>' +
-    '<circle cx="12" cy="12" r="1.75"/>',
+    '<path d="M18.63 10.47L20.91 10.75L20.91 13.25L18.63 13.53A6.8 6.8 0 0 1 17.77 15.6L19.19 17.42L17.42 19.19L15.6 17.77A6.8 6.8 0 0 1 13.53 18.63L13.25 20.91L10.75 20.91L10.47 18.63A6.8 6.8 0 0 1 8.4 17.77L6.58 19.19L4.81 17.42L6.23 15.6A6.8 6.8 0 0 1 5.37 13.53L3.09 13.25L3.09 10.75L5.37 10.47A6.8 6.8 0 0 1 6.23 8.4L4.81 6.58L6.58 4.81L8.4 6.23A6.8 6.8 0 0 1 10.47 5.37L10.75 3.09L13.25 3.09L13.53 5.37A6.8 6.8 0 0 1 15.6 6.23L17.42 4.81L19.19 6.58L17.77 8.4A6.8 6.8 0 0 1 18.63 10.47Z"/>' +
+    '<circle cx="12" cy="12" r="2.75"/>',
+
+  // Question mark in a circle: opens the central help for the current page.
+  hilfe:
+    '<circle cx="12" cy="12" r="9"/>' +
+    '<path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/>' +
+    '<circle cx="12" cy="17" r="0.75"/>',
 
   // ---------- Settings menu ----------
   // Warehouse building: storage locations.

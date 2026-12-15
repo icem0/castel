@@ -8,7 +8,6 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useSettingsStore } from '../stores/settings'
 import { useStandortStore } from '../stores/standort'
-import InfoHint from '../components/InfoHint.vue'
 import type { BarcodeTyp } from '../stores/settings'
 
 const { t } = useI18n()
@@ -86,7 +85,6 @@ onBeforeUnmount(() => {
   <section class="view">
     <header class="view-head">
       <h1>{{ t('view.general.h1') }}</h1>
-      <InfoHint :text="t('view.general.be')" />
     </header>
 
     <div class="card">
