@@ -1402,7 +1402,7 @@ export default {
       restoreFrage:
         '{name} wirklich einspielen? Dies überschreibt alle aktuellen Daten unwiderruflich.',
       restoreFrage2:
-        'Wirklich? Letzte Chance — beim Einspielen wird die komplette Datenbank ersetzt. Der Sync der Geräte pausiert währenddessen.',
+        'Wirklich? Letzte Chance — beim Einspielen wird die komplette Datenbank ersetzt. Der Sync der Geräte pausiert währenddessen. Benutzerkonten kommen aus dem Backup, mit den Passwörtern von damals. Dein eigenes Konto behält sein aktuelles Passwort und deine Rollen.',
       restoreErfolg: 'Restore von {name} abgeschlossen.',
       restoreFehlgeschlagen: 'Restore fehlgeschlagen.',
       restoreTimeout: 'Restore dauert zu lange (Timeout). Bitte den Server-Status prüfen.',
