@@ -11,7 +11,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../components/AppIcon.vue'
-import InfoHint from '../components/InfoHint.vue'
 import { useSettingsStore } from '../stores/settings'
 import { useToastStore } from '../stores/toast'
 import {
@@ -215,7 +214,6 @@ async function bildEntfernen(ziel: BildZiel): Promise<void> {
         <span class="icon-tile lg"><AppIcon name="erscheinung" /></span>
         {{ t('view.erscheinung.h1') }}
       </h1>
-      <InfoHint :text="t('view.erscheinung.be')" />
     </header>
 
     <div class="layout">

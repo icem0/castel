@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import AppIcon from '../components/AppIcon.vue'
-import InfoHint from '../components/InfoHint.vue'
 // Kommissionen-Verwaltung (Admin-only).
 //
 // Quelle: `einstellungen.kommissionen` (JSON-Array, konfigurierbar) +
@@ -150,7 +149,6 @@ onBeforeUnmount(() => {
   <section class="view">
     <header class="view-head">
       <h1>{{ t('view.kommissionen.h1') }}</h1>
-      <InfoHint :text="t('view.kommissionen.hint')" />
     </header>
 
     <div class="card">

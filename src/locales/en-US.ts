@@ -19,6 +19,16 @@ export default {
       groupAnalyse: 'Analysis',
       groupTools: 'Tools',
     },
+    hilfe: {
+      button: 'Help',
+      titel: 'Help for this page',
+      schliessen: 'Close help',
+      keinText:
+        'This page has no help text of its own yet. The basics are explained under “First steps”.',
+      ersteSchritte: 'Open first steps',
+      einstellungen:
+        'The directory of all settings. Use the search at the top to find a menu point; you only see the points you are allowed to open. What each point does is listed below.',
+    },
     outboxAlter: {
       text: 'Some changes have been waiting {seit} to be sent to the server.',
       stunden: '{anzahl} hours',

@@ -7,13 +7,15 @@
 //     points, admins see all.
 //   - The live filter at the top narrows the menu points (initialQuery prop is
 //     the test hook; typing works the same at runtime).
-//   - Every menu point carries an InfoHint badge to its right.
+//   - No per-page help badges: the explanation of every visible menu point
+//     goes to the central help panel (`zusatzHilfe`).
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import SettingsView from '../SettingsView.vue'
+import { zusatzHilfe } from '../../composables/useSeitenHilfe'
 import { i18n } from '../../i18n'
 import { getDb, resetDbForTests, setDb } from '../../db/database'
 import { jetztIso } from '../../domain/ids'
@@ -129,12 +131,14 @@ describe('SettingsView — normal User', () => {
     expect(input!.placeholder).toContain('Menüpunkt suchen')
   })
 
-  it('every menu point carries an InfoHint badge', () => {
+  it('shows no inline help badges and fills the central help per menu point', () => {
     const { w } = mountSettings()
-    const links = w.findAll('a').map((a) => a.attributes('href'))
-    const badges = w.element.querySelectorAll('.info-hint')
-    expect(badges.length).toBe(links.length)
-    expect(badges.length).toBeGreaterThan(0)
+    const links = w.findAll('a')
+    expect(w.element.querySelectorAll('.info-hint')).toHaveLength(0)
+    expect(zusatzHilfe.value.length).toBe(links.length)
+    expect(zusatzHilfe.value.length).toBeGreaterThan(0)
+    w.unmount()
+    expect(zusatzHilfe.value).toHaveLength(0)
   })
 
   it('menu links stay decorated with an app icon', () => {
@@ -184,7 +188,7 @@ describe('SettingsView — Admin', () => {
     }
   })
 
-  it('categories render with an icon and every point with an info badge', () => {
+  it('categories render with an icon and every point has a help section', () => {
     const { w } = mountSettings()
     const h2s = w.findAll('h2')
     expect(h2s.length).toBeGreaterThan(0)
@@ -193,8 +197,7 @@ describe('SettingsView — Admin', () => {
     }
     const links = w.findAll('a')
     expect(links.length).toBeGreaterThan(0)
-    const badges = w.element.querySelectorAll('.info-hint')
-    expect(badges.length).toBe(links.length)
+    expect(zusatzHilfe.value.length).toBe(links.length)
   })
 
   it('the live filter narrows the menu points (backup matches)', () => {

@@ -9,7 +9,6 @@
 
 import { useI18n } from 'vue-i18n'
 import MindestbestandBenachrichtigungen from './components/MindestbestandBenachrichtigungen.vue'
-import InfoHint from '../components/InfoHint.vue'
 import MindestbestandMail from './components/MindestbestandMail.vue'
 import { useAuthStore } from '../stores/auth'
 
@@ -21,7 +20,6 @@ const auth = useAuthStore()
   <section class="view">
     <header class="view-head">
       <h1>{{ t('view.benach.h1') }}</h1>
-      <InfoHint :text="t('view.benach.be')" />
     </header>
 
     <!-- Notification tracking is not admin-only: every role may follow its

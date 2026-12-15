@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import InfoHint from '../components/InfoHint.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
@@ -206,7 +205,6 @@ async function typEntfernen(typ: AkkuTyp): Promise<void> {
   <section class="view">
     <header class="view-head">
       <h1>{{ t('view.akkuTypen.h1') }}</h1>
-      <InfoHint :text="t('view.akkuTypen.hint')" />
     </header>
 
     <div v-if="!hauptlager" class="card fehler">
