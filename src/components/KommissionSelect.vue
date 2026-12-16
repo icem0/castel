@@ -350,6 +350,9 @@ async function anlegen(): Promise<void> {
 
 .auswahl-titel {
   flex: 1 1 auto;
+  /* Without min-width: 0 a long title keeps its full width as minimum
+     and pushes the surrounding form wider than the screen. */
+  min-width: 0;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
