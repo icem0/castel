@@ -169,6 +169,7 @@ const letzte = computed<LetzteBuchungEintrag[]>(() =>
     standortName: standortName(b.standortId),
     zeitText: new Date(b.erstelltAm).toLocaleString(locale.value),
     erstelltVon: b.erstelltVon,
+    kommentar: b.kommentar || null,
     storno: b.storno || b.typ === 'storno',
   })),
 )

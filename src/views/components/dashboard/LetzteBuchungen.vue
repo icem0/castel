@@ -11,6 +11,7 @@ export interface LetzteBuchungEintrag {
   standortName: string
   zeitText: string
   erstelltVon: string
+  kommentar: string | null
   storno: boolean
 }
 
@@ -34,6 +35,7 @@ const { t } = useI18n()
           {{ eintrag.typLabel }} · {{ eintrag.standortName }} · {{ eintrag.erstelltVon }} ·
           {{ eintrag.zeitText }}
         </span>
+        <span v-if="eintrag.kommentar" class="buchung-kommentar">{{ eintrag.kommentar }}</span>
       </RouterLink>
     </li>
   </ul>
@@ -73,6 +75,14 @@ const { t } = useI18n()
   display: flex;
   justify-content: space-between;
   gap: 0.75rem;
+}
+
+.buchung-kommentar {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-style: italic;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .buchung-titel {
