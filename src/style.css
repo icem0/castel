@@ -594,7 +594,24 @@ label.check {
 /* Formulare */
 .form {
   display: grid;
+  /* minmax(0, 1fr) instead of the implicit `auto` track: an `auto` track
+     grows to the min-content width of its widest child. A long article
+     title (nowrap + ellipsis) then made the whole form wider than the
+     phone, and Android Chrome zoomed the page out so the content looked
+     cut off on the right. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.85rem;
+}
+
+.form > * {
+  min-width: 0;
+}
+
+/* Fieldsets default to `min-inline-size: min-content` and therefore never
+   shrink below their widest child. Let them shrink like a normal block. */
+fieldset {
+  min-width: 0;
+  min-inline-size: 0;
 }
 
 .form label > span {

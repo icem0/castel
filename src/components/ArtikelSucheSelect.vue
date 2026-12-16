@@ -226,6 +226,7 @@ defineExpose({ focusSuche })
 <style scoped>
 .artikel-suche {
   position: relative;
+  min-width: 0;
 }
 .artikel-suche.disabled {
   opacity: 0.6;
@@ -256,12 +257,21 @@ defineExpose({ focusSuche })
 }
 .auswahl-titel {
   flex: 1 1 auto;
+  /* Without min-width: 0 a long title keeps its full width as minimum
+     and pushes the surrounding form wider than the screen. */
+  min-width: 0;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .auswahl-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-muted);
   font-size: 0.8rem;
 }
