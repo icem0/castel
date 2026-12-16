@@ -10,6 +10,7 @@ import { useTableSort } from '../composables/useTableSort'
 import SortableTh from '../components/SortableTh.vue'
 import ArtikelSucheSelect from '../components/ArtikelSucheSelect.vue'
 import ArtikelLink from '../components/ArtikelLink.vue'
+import AppIcon from '../components/AppIcon.vue'
 import { istKommissionStorno } from '../domain/buchungen'
 import type { Buchung } from '../db/types'
 
@@ -18,6 +19,9 @@ const buchungStore = useBuchungStore()
 const artikelStore = useArtikelStore()
 const standortStore = useStandortStore()
 const auth = useAuthStore()
+
+/** Number of table columns; the comment row spans all of them. */
+const SPALTEN = 8
 
 const artikelFilter = ref<string>('')
 const typFilter = ref<Buchung['typ'] | ''>('')
@@ -65,8 +69,6 @@ const sortierung = useTableSort<Buchung, SortKey>({
         return b.menge
       case 'projekt':
         return b.projekt ?? ''
-      case 'kommentar':
-        return b.kommentar ?? ''
       case 'von':
         return b.erstelltVon
     }
@@ -221,13 +223,6 @@ async function stornoAufheben(s: Buchung): Promise<void> {
             @sort="sortierung.onSort"
           />
           <SortableTh
-            :label="t('view.buchung.spalten.kommentar')"
-            sort-key="kommentar"
-            :active-key="sortierung.sortKey.value"
-            :dir="sortierung.sortDir.value"
-            @sort="sortierung.onSort"
-          />
-          <SortableTh
             :label="t('view.buchung.spalten.von')"
             sort-key="von"
             :active-key="sortierung.sortKey.value"
@@ -238,64 +233,65 @@ async function stornoAufheben(s: Buchung): Promise<void> {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="b in zeilen" :key="b.id" :class="{ storno: istStorniert(b) }">
-          <td>{{ formatDatum(b.erstelltAm) }}</td>
-          <td>
-            <ArtikelLink :artikel-id="b.artikelId" />
-          </td>
-          <td>{{ nameStandort(b.standortId) }}</td>
-          <td>
-            <span class="badge">{{ formatTyp(b.typ) }}</span>
-            <span
-              v-if="b.nichtGespeichert"
-              class="badge badge-nicht-gespeichert"
-              :title="b.skipBemerkung ?? t('app.sync.lokalNichtGespeichert')"
-            >
-              {{ t('app.sync.lokalNichtGespeichert') }}
-            </span>
-          </td>
-          <td :class="b.menge > 0 ? 'num-plus' : b.menge < 0 ? 'num-minus' : 'num'">
-            {{ b.menge > 0 ? '+' : '' }}{{ b.menge }}
-          </td>
-          <td>{{ b.projekt ?? '—' }}</td>
-          <td class="kommentar-cell">{{ b.kommentar || '—' }}</td>
-          <td>{{ b.erstelltVon }}</td>
-          <td class="actions-cell">
-            <button
-              v-if="!istStorniert(b) && b.typ !== 'kommission'"
-              type="button"
-              class="danger"
-              :disabled="laufend"
-              @click="stornieren(b)"
-            >
-              {{ t('view.buchung.stornoAktion') }}
-            </button>
-            <button
-              v-if="istAufhebbar(b)"
-              type="button"
-              class="btn"
-              :disabled="laufend"
-              @click="stornoAufheben(b)"
-            >
-              {{ t('view.buchung.stornoAufhebenAktion') }}
-            </button>
-            <RouterLink v-if="b.typ === 'kommission'" :to="`/kommission/${b.id}`" class="btn">
-              …
-            </RouterLink>
-          </td>
-        </tr>
+        <template v-for="b in zeilen" :key="b.id">
+          <tr :class="{ storno: istStorniert(b), 'hat-kommentar': !!b.kommentar }">
+            <td>{{ formatDatum(b.erstelltAm) }}</td>
+            <td>
+              <ArtikelLink :artikel-id="b.artikelId" />
+            </td>
+            <td>{{ nameStandort(b.standortId) }}</td>
+            <td>
+              <span class="badge">{{ formatTyp(b.typ) }}</span>
+              <span
+                v-if="b.nichtGespeichert"
+                class="badge badge-nicht-gespeichert"
+                :title="b.skipBemerkung ?? t('app.sync.lokalNichtGespeichert')"
+              >
+                {{ t('app.sync.lokalNichtGespeichert') }}
+              </span>
+            </td>
+            <td :class="b.menge > 0 ? 'num-plus' : b.menge < 0 ? 'num-minus' : 'num'">
+              {{ b.menge > 0 ? '+' : '' }}{{ b.menge }}
+            </td>
+            <td>{{ b.projekt ?? '—' }}</td>
+            <td>{{ b.erstelltVon }}</td>
+            <td class="actions-cell">
+              <button
+                v-if="!istStorniert(b) && b.typ !== 'kommission'"
+                type="button"
+                class="danger"
+                :disabled="laufend"
+                @click="stornieren(b)"
+              >
+                {{ t('view.buchung.stornoAktion') }}
+              </button>
+              <button
+                v-if="istAufhebbar(b)"
+                type="button"
+                class="btn"
+                :disabled="laufend"
+                @click="stornoAufheben(b)"
+              >
+                {{ t('view.buchung.stornoAufhebenAktion') }}
+              </button>
+              <RouterLink v-if="b.typ === 'kommission'" :to="`/kommission/${b.id}`" class="btn">
+                …
+              </RouterLink>
+            </td>
+          </tr>
+          <tr v-if="b.kommentar" class="kommentar-zeile" :class="{ storno: istStorniert(b) }">
+            <td :colspan="SPALTEN">
+              <AppIcon name="kommentar" :label="t('view.buchung.spalten.kommentar')" />
+              <span>{{ b.kommentar }}</span>
+            </td>
+          </tr>
+        </template>
       </tbody>
     </table>
   </section>
 </template>
 
 <style scoped>
-.data .kommentar-cell {
-  min-width: 10rem;
-  max-width: 24rem;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
 .filter-bar .filter-suche {
   flex: 1 1 16rem;
   min-width: 12rem;

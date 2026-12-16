@@ -74,7 +74,7 @@ function abbrechen(): void {
         </div>
         <div v-if="original.kommentar">
           <dt>{{ t('view.buchung.spalten.kommentar') }}</dt>
-          <dd>{{ original.kommentar }}</dd>
+          <dd class="kommentar-text">{{ original.kommentar }}</dd>
         </div>
       </dl>
     </div>
@@ -110,6 +110,10 @@ function abbrechen(): void {
 </template>
 
 <style scoped>
+.kommentar-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .kommission-spinner {
   display: inline-block;
   width: 1rem;

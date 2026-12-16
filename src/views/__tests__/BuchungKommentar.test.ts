@@ -96,10 +96,13 @@ describe('Buchungskommentare werden angezeigt', () => {
     sessionSchreiben(null)
   })
 
-  it('shows the comment column in the booking list', () => {
+  it('shows the comment as a full-width row below its booking, not as a column', () => {
     const wrapper = mountMit(BuchungListView)
-    expect(wrapper.find('thead').text()).toContain('Kommentar')
-    expect(wrapper.find('.kommentar-cell').text()).toBe('Für Baustelle Nord, Rest zurück')
+    expect(wrapper.find('thead').text()).not.toContain('Kommentar')
+    const spalten = wrapper.findAll('thead th').length
+    const zelle = wrapper.find('.kommentar-zeile td')
+    expect(zelle.text()).toBe('Für Baustelle Nord, Rest zurück')
+    expect(zelle.attributes('colspan')).toBe(String(spalten))
   })
 
   it('shows the comment in the latest bookings on the dashboard', () => {
