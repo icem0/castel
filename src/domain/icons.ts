@@ -235,6 +235,9 @@ export const ICONS: Record<string, string> = {
   pfeilRunter: '<path d="M12 5v14"/>' + '<path d="m6 13 6 6 6-6"/>',
   chevronRechts: '<path d="m9 6 6 6-6 6"/>',
   chevronRunter: '<path d="m6 9 6 6 6-6"/>',
+  // Speech bubble: free-text comment attached to a booking.
+  kommentar:
+    '<path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-4 4v-4a2 2 0 0 1-2-2z"/>',
   // Push pin: a commission pinned to the top of the booking dropdown.
   pin:
     '<path d="M9 3h6"/>' + '<path d="M10 3v5.5L7 13v2h10v-2l-3-4.5V3"/>' + '<path d="M12 15v6"/>',

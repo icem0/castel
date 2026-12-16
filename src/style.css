@@ -663,7 +663,10 @@ fieldset {
 }
 
 @media (hover: hover) {
-  .data tbody tr:hover {
+  .data tbody tr:hover,
+  /* a booking and its comment row highlight together */
+  .data tbody tr.hat-kommentar:hover + .kommentar-zeile,
+  .data tbody tr.hat-kommentar:has(+ .kommentar-zeile:hover) {
     background: color-mix(in srgb, var(--accent) 5%, transparent);
   }
 }
@@ -688,6 +691,24 @@ fieldset {
 }
 .data .archived {
   color: var(--text-muted);
+}
+
+/* Booking comment: own full-width row below its booking, so the text can
+   wrap freely without adding a column that squeezes the table. */
+.data tr.hat-kommentar td {
+  border-bottom: none;
+}
+.data .kommentar-zeile td {
+  padding-top: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-style: italic;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.data .kommentar-zeile .app-icon {
+  margin-right: 0.35rem;
+  vertical-align: -0.15em;
 }
 
 /* Filter-Bar */
@@ -1180,6 +1201,11 @@ fieldset {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .data .kommentar-zeile td {
+    padding-top: 0;
+    white-space: pre-line;
+    overflow: visible;
   }
   .data .actions-cell {
     flex-wrap: wrap;
