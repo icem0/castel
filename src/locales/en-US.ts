@@ -330,6 +330,7 @@ export default {
         menge: '± Qty',
         typ: 'Type',
         projekt: 'Commission',
+        kommentar: 'Comment',
         von: 'User',
       },
       form: {

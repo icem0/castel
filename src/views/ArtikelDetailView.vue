@@ -722,6 +722,7 @@ onMounted(() => {
           <th class="num">{{ t('view.buchung.spalten.menge') }}</th>
           <th>{{ t('view.buchung.spalten.standort') }}</th>
           <th>{{ t('view.buchung.spalten.projekt') }}</th>
+          <th>{{ t('view.buchung.spalten.kommentar') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -733,6 +734,7 @@ onMounted(() => {
           </td>
           <td>{{ nameStandort(b.standortId) }}</td>
           <td>{{ b.projekt ?? '—' }}</td>
+          <td class="kommentar-cell">{{ b.kommentar || '—' }}</td>
         </tr>
       </tbody>
     </table>
@@ -750,6 +752,12 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.data .kommentar-cell {
+  min-width: 10rem;
+  max-width: 24rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .bestellnummer-row {
   display: flex;
   align-items: center;

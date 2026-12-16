@@ -45,7 +45,8 @@ function istAufhebbar(s: Buchung): boolean {
   return !istKommissionStorno(s, original, buchungStore.buchungen)
 }
 
-type SortKey = 'erstelltAm' | 'artikel' | 'standort' | 'typ' | 'menge' | 'projekt' | 'von'
+type SortKey =
+  'erstelltAm' | 'artikel' | 'standort' | 'typ' | 'menge' | 'projekt' | 'kommentar' | 'von'
 
 const sortierung = useTableSort<Buchung, SortKey>({
   defaultKey: 'erstelltAm',
@@ -64,6 +65,8 @@ const sortierung = useTableSort<Buchung, SortKey>({
         return b.menge
       case 'projekt':
         return b.projekt ?? ''
+      case 'kommentar':
+        return b.kommentar ?? ''
       case 'von':
         return b.erstelltVon
     }
@@ -218,6 +221,13 @@ async function stornoAufheben(s: Buchung): Promise<void> {
             @sort="sortierung.onSort"
           />
           <SortableTh
+            :label="t('view.buchung.spalten.kommentar')"
+            sort-key="kommentar"
+            :active-key="sortierung.sortKey.value"
+            :dir="sortierung.sortDir.value"
+            @sort="sortierung.onSort"
+          />
+          <SortableTh
             :label="t('view.buchung.spalten.von')"
             sort-key="von"
             :active-key="sortierung.sortKey.value"
@@ -248,6 +258,7 @@ async function stornoAufheben(s: Buchung): Promise<void> {
             {{ b.menge > 0 ? '+' : '' }}{{ b.menge }}
           </td>
           <td>{{ b.projekt ?? '—' }}</td>
+          <td class="kommentar-cell">{{ b.kommentar || '—' }}</td>
           <td>{{ b.erstelltVon }}</td>
           <td class="actions-cell">
             <button
@@ -279,6 +290,12 @@ async function stornoAufheben(s: Buchung): Promise<void> {
 </template>
 
 <style scoped>
+.data .kommentar-cell {
+  min-width: 10rem;
+  max-width: 24rem;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .filter-bar .filter-suche {
   flex: 1 1 16rem;
   min-width: 12rem;

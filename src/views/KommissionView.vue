@@ -72,6 +72,10 @@ function abbrechen(): void {
           <dt>Original-Projekt</dt>
           <dd>{{ original.projekt ?? '—' }}</dd>
         </div>
+        <div v-if="original.kommentar">
+          <dt>{{ t('view.buchung.spalten.kommentar') }}</dt>
+          <dd>{{ original.kommentar }}</dd>
+        </div>
       </dl>
     </div>
 
