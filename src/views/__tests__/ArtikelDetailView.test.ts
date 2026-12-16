@@ -214,7 +214,7 @@ describe('ArtikelDetailView — Katalogübernahme', () => {
     await flushPromises()
 
     const katalogKnopf = w.get('[data-testid="artikel-detail-katalog-oeffnen"]')
-    expect(katalogKnopf.text()).toContain('Katalog')
+    expect(katalogKnopf.text()).toMatch(/katalog/i)
 
     await katalogKnopf.trigger('click')
     await warte(20)

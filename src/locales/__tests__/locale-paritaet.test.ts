@@ -127,4 +127,12 @@ describe('Locale de-DE / en-US', () => {
     }
     expect(fehlend).toEqual([])
   })
+
+  it('UI nennt die Stammdaten „Lieferant“, nie „Hersteller“ / „manufacturer“', () => {
+    const treffer = [
+      ...[...deMap].filter(([, text]) => /hersteller/i.test(text.replace(/\{[^}]*\}/g, ''))),
+      ...[...enMap].filter(([, text]) => /manufacturer/i.test(text.replace(/\{[^}]*\}/g, ''))),
+    ].map(([key, text]) => `${key}: ${text}`)
+    expect(treffer).toEqual([])
+  })
 })

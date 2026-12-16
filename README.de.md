@@ -40,7 +40,7 @@ A4-Etiketten, Mindestbestands-Alarme und DATANORM-Katalogimport.
 | 🔁 **Storno, Umlagerung, Kommission** | Originale bleiben unveränderlich. Korrekturen und Umbuchungen entstehen als eigene Buchungen. |
 | 🧮 **Inventur** | Soll-Erfassung erzeugt automatisch eine Differenz-Buchung. |
 | 🔔 **Mindestbestand** | Alarm bei Unterschreitung, Klingelton (optional wiederholend), Bestellstatus und „Jetzt bestellen“ direkt aus dem Alarm. |
-| 🏭 **Hersteller** | Stammdaten mit Bestell-E-Mail und Bestell-Webseite – Grundlage für den Bestell-Workflow. |
+| 🏭 **Lieferanten** | Stammdaten mit Bestell-E-Mail und Bestell-Webseite – Grundlage für den Bestell-Workflow. |
 | 💰 **Ø-Rabatt & Lagerwert** | Rabattsatz je Lieferant: aus dem Listenpreis wird automatisch der Einkaufspreis erzeugt. EK × Bestand ergibt den Lagerwert im Dashboard (nur für Admins). |
 | 📚 **DATANORM-Kataloge** | DATANORM 4/5 hochladen, Lieferantenkataloge durchsuchen und Felder direkt ins Artikelformular übernehmen. Inkl. Import-Historie und Duplikat-Erkennung. |
 | 📥 **CSV-Import** | Wizard mit Spalten-Mapping und Validierung für Artikel-Stammdaten. |
@@ -198,7 +198,7 @@ Ohne `updater` zeigt das Panel den Befehl zum Kopieren. Von Hand geht weiterhin
 
 Jede Buchung hat eine unveränderliche `id` (UUID) und einen `erstelltAm`-Zeitstempel. Korrekturen erfolgen ausschließlich über Storno- oder Gegenbuchungen, niemals durch Überschreiben.
 
-`hersteller` (Bestellkontakt) und der Freitext-`lieferant` am Artikel bleiben getrennt: Ersterer steuert den Bestell-Workflow, Letzterer stammt aus CSV-/DATANORM-Importen. `einstellungen` liegen mit Compound-Key `(key, user_id)` in Postgres und werden per LWW (`geaendert_am`) synchronisiert.
+`hersteller` (im UI „Lieferant“, Bestellkontakt) und der Freitext-`lieferant` am Artikel bleiben getrennt: Ersterer steuert den Bestell-Workflow, Letzterer stammt aus CSV-/DATANORM-Importen. `einstellungen` liegen mit Compound-Key `(key, user_id)` in Postgres und werden per LWW (`geaendert_am`) synchronisiert.
 
 ---
 

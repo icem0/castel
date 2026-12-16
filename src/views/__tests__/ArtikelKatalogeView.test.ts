@@ -182,7 +182,7 @@ describe('ArtikelKatalogeView', () => {
     vi.mocked(lookup.ladeLieferanten).mockResolvedValue([])
     const { wrapper } = setup()
     await flushPromises()
-    expect(wrapper.text()).toContain('Noch kein Lieferant-Katalog vorhanden')
+    expect(wrapper.text()).toContain('Noch kein Lieferantenkatalog vorhanden')
   })
 
   it('übernimmt den Katalogeintrag ins vorbefüllte Artikelformular', async () => {

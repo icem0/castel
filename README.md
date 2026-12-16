@@ -40,7 +40,7 @@ A4 labels, minimum-stock alerts and DATANORM catalog import.
 | 🔁 **Reversal, transfer, commission** | Originals stay immutable. Corrections and relocations are recorded as new bookings. |
 | 🧮 **Stocktaking** | Recording the target quantity automatically creates a difference booking. |
 | 🔔 **Minimum stock** | Alert when stock falls below the threshold, optional repeating sound, order status and “Order now” directly from the alert. |
-| 🏭 **Manufacturers** | Master data with order email and order website – the basis for the ordering workflow. |
+| 🏭 **Suppliers** | Master data with order email and order website – the basis for the ordering workflow. |
 | 💰 **Avg. discount & inventory value** | Discount per supplier: the purchase price is generated automatically from the list price. Purchase price × stock yields the inventory value in the dashboard (admins only). |
 | 📚 **DATANORM catalogs** | Upload DATANORM 4/5 files, search supplier catalogs and copy fields directly into the article form. Includes import history and duplicate detection. |
 | 📥 **CSV import** | Wizard with column mapping and validation for article master data. |
@@ -197,7 +197,7 @@ still works by hand.
 
 Every booking has an immutable `id` (UUID) and a timestamp. Corrections are made exclusively through reversal or counter-bookings, never by overwriting.
 
-`hersteller` (manufacturer/order contact) and the free-text `lieferant` (supplier) on an article remain separate: the former drives the ordering workflow, the latter comes from CSV/DATANORM imports. `einstellungen` (settings) use the compound key `(key, user_id)` in Postgres and are synced via LWW (`geaendert_am`).
+`hersteller` (shown as "supplier" in the UI, order contact) and the free-text `lieferant` (supplier name from imports) on an article remain separate: the former drives the ordering workflow, the latter comes from CSV/DATANORM imports. `einstellungen` (settings) use the compound key `(key, user_id)` in Postgres and are synced via LWW (`geaendert_am`).
 
 ---
 

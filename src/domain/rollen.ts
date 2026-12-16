@@ -182,7 +182,7 @@ export const BERECHTIGUNG_INFO: Record<Permission, BerechtigungInfo> = {
   },
   'stammdaten.verwalten': {
     titel: 'Stammdaten verwalten',
-    beschreibung: 'Hersteller, Artikel-/Akku-Typen und die Kommissionen-Liste pflegen.',
+    beschreibung: 'Lieferanten, Artikel-/Akku-Typen und die Kommissionen-Liste pflegen.',
   },
   'akkutausch.verwalten': {
     titel: 'Akkutausch verwalten',
