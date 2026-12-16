@@ -128,7 +128,7 @@ const schema = z.object({
     .default('false')
     .transform((v) => v.toLowerCase() === 'true' || v === '1'),
 
-  // DATANORM-Import (Hersteller-Kataloge).
+  // DATANORM-Import (Lieferantenkataloge).
   // Die Dateien werden serverseitig aufbewahrt und geparst; die PWA fragt
   // den Katalog anschliessend on-demand per /api/datanorm/artikel ab.
   // Hinweis: DATANORM-Dateien sind kein offener Standard und koennen
