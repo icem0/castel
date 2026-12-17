@@ -51,7 +51,7 @@ Die Details (Fundstelle, Angriffspfad, Empfehlung) stehen ausschließlich in
 
 | Bereich | zuletzt geprüft (Commit-SHA) | Datum | offen | behoben | angenommen | Fehlbefund |
 |---------|------------------------------|-------|-------|---------|------------|------------|
-| A Authentifizierung / Sessions / Tokens | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |
+| A Authentifizierung / Sessions / Tokens | 42b01858 → 326cd4d → 9052d14 → v1.1.93 | 2026-12-17 | 0 | 5 | 0 | 0 |
 | B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 → v1.1.69 → v1.1.82 → v1.1.83 → v1.1.85 | 2026-12-14 | 0 | 16 | 4 | 2 |
 | C Input-Validierung / Injection | 42b01858 → 326cd4d → v1.1.69 → v1.1.83 → v1.1.84 → v1.1.85 | 2026-12-14 | 0 | 2 | 0 | 0 |
 | D Frontend (XSS, CSP, lokale Speicherung) | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 2 | 3 | 0 |
@@ -199,6 +199,24 @@ and K re-checked for the changed files.
   process memory and is dropped when the settings change.
 * K: Office 365 errors are mapped to fixed German texts with the AADSTS or
   Graph error code; Microsoft's raw response body is not logged or stored.
+No new open findings.
+
+Recheck 2026-12-17 (v1.1.93, remember device / silent session renewal):
+area A re-checked completely, B for the changed routes.
+* A: the refresh token stays a random 32-byte value stored only as SHA-256.
+  Lifetime is now `REFRESH_TOKEN_TAGE` (default 180 days, sliding: renewed
+  on each refresh); unticking "Angemeldet bleiben" gives a browser-session
+  cookie with a 1-day server TTL. Rotation is atomic (conditional UPDATE).
+  A rotated token may be replayed once within 2 minutes only while its
+  successor is unrevoked, and that successor is revoked in the same step,
+  so at most one token of a chain is live. Logout, own password change
+  (other devices), admin password reset and deactivation revoke the tokens.
+  Expired and long-revoked rows are deleted at login. The cookie stays
+  httpOnly, SameSite=Lax, path `/api/auth`; Domain is only set when
+  `COOKIE_DOMAIN` matches the request host (otherwise host-only).
+* B: `POST /api/auth/refresh` unchanged in reach (cookie only, no JWT);
+  `PATCH /api/users/:id` still admin-only. The client retries a request
+  once after a successful renewal and never for `/api/auth/login|refresh|logout`.
 No new open findings.
 
 ## Regeln für Wiederholungsläufe

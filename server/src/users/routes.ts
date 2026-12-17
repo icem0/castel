@@ -2,9 +2,9 @@
 
 import type { FastifyInstance } from 'fastify'
 import argon2 from 'argon2'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { getDb } from '../db/client.js'
-import { users } from '../db/schema.js'
+import { refreshTokens, users } from '../db/schema.js'
 import { createUserSchema, patchUserSchema } from '../domain/validierung.js'
 import { NotFoundError, ValidationError } from '../domain/errors.js'
 import { legacyRolle, normalisiereRollen, type Rolle } from '../domain/rollen.js'
@@ -136,6 +136,14 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         throw new ValidationError('body', 'keine Änderungen angegeben')
       }
       await db.update(users).set(patch).where(eq(users.id, req.params.id))
+      // Devices stay signed in for months now, so a deactivation or an admin
+      // password reset must end every running session of that user.
+      if (parsed.data.aktiv === false || parsed.data.password !== undefined) {
+        await db
+          .update(refreshTokens)
+          .set({ revokedAt: new Date() })
+          .where(and(eq(refreshTokens.userId, req.params.id), isNull(refreshTokens.revokedAt)))
+      }
       return reply.code(204).send()
     },
   )

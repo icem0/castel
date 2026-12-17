@@ -21,7 +21,13 @@
 // setOn401Handler. Das verhindert zirkulaere Imports zwischen api.ts
 // und stores/auth.ts.
 
+import { erneuereToken } from './refresh'
+import { jwtLesen } from './session'
+
 const LS_API_URL = 'castel.api.url'
+
+/** Auth endpoints answer 401 for wrong credentials — never refresh there. */
+const OHNE_REFRESH = ['/api/auth/login', '/api/auth/refresh', '/api/auth/logout']
 
 /**
  * Callback, der bei jedem 401 (ausser wenn `noLogoutOn401` gesetzt ist)
@@ -71,6 +77,8 @@ export interface ApiOptions {
   token?: string | null
   /** Wenn true, wird bei 401 KEIN Logout getriggert. */
   noLogoutOn401?: boolean
+  /** Internal: set on the retry after a token renewal (no second refresh). */
+  nachRefresh?: boolean
 }
 
 export class ApiError extends Error {
@@ -149,6 +157,21 @@ export async function apiFetch<T = unknown>(path: string, opts: ApiOptions = {})
     const statusText = res.statusText?.trim() ?? ''
     const detail = serverText || statusText
     const message = detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status} (${code})`
+    // Expired JWT: renew it silently with the refresh cookie and repeat the
+    // request once, so the user is not sent back to the login screen.
+    if (
+      res.status === 401 &&
+      !opts.nachRefresh &&
+      !opts.noLogoutOn401 &&
+      !OHNE_REFRESH.some((p) => path.startsWith(p))
+    ) {
+      const ergebnis = await erneuereToken(getApiBaseUrl())
+      const neu = ergebnis === 'ok' ? jwtLesen() : null
+      if (neu) {
+        _globalToken = neu
+        return apiFetch<T>(path, { ...opts, token: neu, nachRefresh: true })
+      }
+    }
     if (res.status === 401 && !opts.noLogoutOn401 && on401Handler) {
       // Auth-Store bekommt die Chance, den Server-User-State neu zu pruefen.
       // Wir blockieren die Antwort NICHT — der Aufrufer sieht den 401 sofort.

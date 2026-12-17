@@ -61,6 +61,13 @@ export const refreshTokens = pgTable(
     ablaufAm: timestamp('ablauf_am', { withTimezone: true }).notNull(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     userAgent: text('user_agent'),
+    // true = persistent cookie with the long TTL ("remember device"),
+    // false = browser-session cookie with a short TTL. Kept across rotation.
+    geraetMerken: boolean('geraet_merken').notNull().default(true),
+    // Id of the token that replaced this one on rotation (null = not rotated).
+    // Lets a client whose refresh response got lost retry for a short grace
+    // period, as long as the successor is still valid.
+    ersetztDurch: text('ersetzt_durch'),
   },
   (t) => [
     index('refresh_tokens_user_idx').on(t.userId),

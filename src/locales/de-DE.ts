@@ -1910,6 +1910,10 @@ export default {
     mehrErfahren: 'Mehr erfahren (ausführliche Anleitung)',
   },
   auth: {
+    geraetMerken: 'Angemeldet bleiben (Gerät merken)',
+    geraetMerkenAn:
+      'Dieses Gerät bleibt angemeldet, solange es regelmäßig benutzt wird (Standard: bis zu 180 Tage ohne Nutzung). Auf fremden Geräten das Häkchen entfernen.',
+    geraetMerkenAus: 'Die Anmeldung endet, wenn der Browser geschlossen wird.',
     error: {
       emailRequired: 'Bitte eine E-Mail eingeben.',
       passwordRequired: 'Bitte ein Passwort eingeben.',

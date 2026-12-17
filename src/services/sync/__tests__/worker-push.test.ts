@@ -305,6 +305,58 @@ describe('Sync — 401 / Auth-Reset', () => {
     stopSyncWorker()
   })
 
+  it('401 mit gültigem Refresh-Cookie: Token still erneuern, erneut pushen, kein Logout', async () => {
+    const a1 = artikelAnlage(neueUuid(), 'A1')
+    await outboxAdd('artikel', 'create', a1)
+    const json = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    const pushTokens: string[] = []
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (url.endsWith('/api/auth/refresh')) return json({ token: 'frisch' })
+      if (url.endsWith('/api/sync/push') && init?.method === 'POST') {
+        const auth = (init.headers as Record<string, string> | undefined)?.['Authorization'] ?? ''
+        pushTokens.push(auth)
+        if (auth !== 'Bearer frisch') return json({ code: 'UNAUTHORIZED' }, 401)
+        return json({ accepted: [a1.id], conflicts: [], errors: [] })
+      }
+      if (url.includes('/api/sync/snapshot')) {
+        return json({
+          serverTime: new Date().toISOString(),
+          since: '1970-01-01T00:00:00.000Z',
+          artikel: [],
+          standorte: [],
+          commission: [],
+          buchungen: [],
+          einstellungen: [],
+        })
+      }
+      if (url.endsWith('/api/sync/status')) {
+        return json({
+          serverTime: new Date().toISOString(),
+          counts: { artikel: 0, standorte: 0, commission: 0, buchungen: 0 },
+        })
+      }
+      return new Response('not found', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const onAuthRevoked = vi.fn()
+    const { runSync, startSyncWorker, stopSyncWorker } = await import('../worker')
+    startSyncWorker({ apiBase: 'http://test.local', getToken: () => 'tot', onAuthRevoked })
+
+    await runSync({ token: 'tot', apiBase: 'http://test.local' })
+    await vi.waitFor(() => expect(pushTokens).toContain('Bearer frisch'))
+    expect(pushTokens[0]).toBe('Bearer tot')
+    expect(localStorage.getItem('castel.auth.jwt')).toBe('frisch')
+    expect(onAuthRevoked).not.toHaveBeenCalled()
+
+    stopSyncWorker()
+  })
+
   it('Erfolgreicher Push nach Auth-Reset löst das Latch (Callback kann erneut feuern)', async () => {
     const a1 = artikelAnlage(neueUuid(), 'A1')
     await outboxAdd('artikel', 'create', a1)

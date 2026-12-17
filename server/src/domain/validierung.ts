@@ -404,6 +404,8 @@ export const reconcileSchema = z
 export const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
+  /** "Angemeldet bleiben": persistent refresh cookie (default true). */
+  geraetMerken: z.boolean().optional(),
 })
 
 export const createUserSchema = z.object({
