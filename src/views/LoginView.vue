@@ -36,6 +36,9 @@ const email = ref('')
 const passwort = ref('')
 const fehler = ref('')
 const laufend = ref(false)
+// "Angemeldet bleiben": on by default, the choice is remembered per device.
+const LS_GERAET_MERKEN = 'castel.auth.geraetMerken'
+const geraetMerken = ref(localStorage.getItem(LS_GERAET_MERKEN) !== 'false')
 
 // --- Setup-Felder ---
 const setupAnzeigename = ref('')
@@ -88,7 +91,11 @@ async function anmelden(): Promise<void> {
   }
   laufend.value = true
   try {
-    await auth.anmelden(email.value, passwort.value, { offlineFallback: true })
+    localStorage.setItem(LS_GERAET_MERKEN, String(geraetMerken.value))
+    await auth.anmelden(email.value, passwort.value, {
+      offlineFallback: true,
+      geraetMerken: geraetMerken.value,
+    })
     if (auth.mussPasswortAendern) {
       void router.push('/passwort-aendern')
     } else {
@@ -313,6 +320,13 @@ async function copyVersion(): Promise<void> {
               required
             />
           </label>
+          <label class="check">
+            <input v-model="geraetMerken" name="geraet-merken" type="checkbox" />
+            <span>{{ t('auth.geraetMerken') }}</span>
+          </label>
+          <p class="hint geraet-merken-hinweis">
+            {{ geraetMerken ? t('auth.geraetMerkenAn') : t('auth.geraetMerkenAus') }}
+          </p>
           <p v-if="fehler" class="fehler" role="alert">{{ fehler }}</p>
 
           <div class="form-actions">
@@ -443,6 +457,11 @@ async function copyVersion(): Promise<void> {
   font-size: 0.85rem;
   margin: 0.75rem 0 0;
   text-align: center;
+}
+
+.hint.geraet-merken-hinweis {
+  margin: -0.5rem 0 0;
+  text-align: left;
 }
 
 .version-badge {

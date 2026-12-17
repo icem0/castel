@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { erneuereToken } from './auth/refresh'
 import { onMounted, onBeforeUnmount, ref, watchEffect, computed, watch } from 'vue'
 import { RouterLink, useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -291,15 +292,26 @@ watchEffect(() => {
       getToken: () => (auth.session?.jwtExpiresAt ? localStorage.getItem('castel.auth.jwt') : null),
       intervalSek: 30,
       onAuthRevoked: () => {
-        // Token ist abgelaufen / ungültig. Auth-Store leeren, der Router
-        // schickt uns dann automatisch auf die Login-View.
-        void auth.abmelden()
-        if (router.currentRoute.value.name !== 'login') {
-          void router.push({
-            name: 'login',
-            query: { redirect: router.currentRoute.value.fullPath },
-          })
-        }
+        void (async () => {
+          // The worker already tried to renew the token. Ask once more: only
+          // a session the server really refuses ends here — a network hiccup
+          // must not throw the user back to the login screen.
+          const ergebnis = await erneuereToken(getApiBaseUrl())
+          if (ergebnis === 'ok') {
+            void sync.syncNow(getApiBaseUrl(), () => localStorage.getItem('castel.auth.jwt'))
+            return
+          }
+          if (ergebnis === 'offline') return
+          // Session refused. Clear the auth store; the router then sends us
+          // to the login view.
+          void auth.abmelden()
+          if (router.currentRoute.value.name !== 'login') {
+            void router.push({
+              name: 'login',
+              query: { redirect: router.currentRoute.value.fullPath },
+            })
+          }
+        })()
       },
     })
   } else {

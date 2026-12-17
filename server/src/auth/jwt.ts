@@ -44,17 +44,54 @@ export function generateRefreshToken(): string {
 
 /** Konstante für Cookie-Namen. */
 export const REFRESH_COOKIE = 'castel_refresh'
-export const REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000 // 7 Tage
+
+/**
+ * Lifetime of a refresh token for a remembered device. Sliding: every
+ * refresh issues a new token with the full window, so a device in use never
+ * has to sign in again — only after REFRESH_TOKEN_TAGE days without use.
+ */
+export const REFRESH_TTL_MS = config.REFRESH_TOKEN_TAGE * 24 * 60 * 60 * 1000
+
+/**
+ * Lifetime when the user unticked "Angemeldet bleiben": the cookie is a
+ * browser-session cookie and the server side expires after one day without
+ * use.
+ */
+export const REFRESH_TTL_KURZ_MS = 24 * 60 * 60 * 1000
+
+export function refreshTtlMs(geraetMerken: boolean): number {
+  return geraetMerken ? REFRESH_TTL_MS : REFRESH_TTL_KURZ_MS
+}
+
+/**
+ * Domain attribute for the refresh cookie.
+ *
+ * A cookie whose Domain does not match the host the browser talks to is
+ * silently dropped — then no refresh ever works and the user has to sign in
+ * again every time the JWT expires. The PWA reaches the API through nginx on
+ * the same origin, where a host-only cookie (no Domain) is always right. So
+ * COOKIE_DOMAIN is only used when it actually matches the request host.
+ */
+export function cookieDomainFuer(host: string | undefined, konfiguriert: string): string | undefined {
+  const domain = konfiguriert.trim().replace(/^\./, '').toLowerCase()
+  if (!domain || !host) return undefined
+  // Strip the port; IPv6 hosts come as "[::1]:3000".
+  const hostname = (host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0] ?? '')
+    .toLowerCase()
+  if (hostname === domain || hostname.endsWith(`.${domain}`)) return domain
+  return undefined
+}
 
 /** Cookie-Optionen für Refresh-Tokens. */
-export function refreshCookieOptions() {
+export function refreshCookieOptions(req: FastifyRequest, geraetMerken = true) {
   return {
     httpOnly: true,
     secure: config.COOKIE_SECURE,
     sameSite: 'lax' as const,
     path: '/api/auth',
-    domain: config.COOKIE_DOMAIN,
-    maxAge: REFRESH_TTL_MS / 1000,
+    domain: cookieDomainFuer(req.headers.host, config.COOKIE_DOMAIN),
+    // Without maxAge the browser drops the cookie when it is closed.
+    ...(geraetMerken ? { maxAge: REFRESH_TTL_MS / 1000 } : {}),
   }
 }
 
@@ -65,11 +102,19 @@ export function readRefreshCookie(req: FastifyRequest): string | undefined {
 }
 
 /** Setzt das Refresh-Cookie in der Antwort. */
-export function setRefreshCookie(reply: FastifyReply, token: string): void {
-  void reply.setCookie(REFRESH_COOKIE, token, refreshCookieOptions())
+export function setRefreshCookie(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  token: string,
+  geraetMerken = true,
+): void {
+  void reply.setCookie(REFRESH_COOKIE, token, refreshCookieOptions(req, geraetMerken))
 }
 
 /** Löscht das Refresh-Cookie. */
-export function clearRefreshCookie(reply: FastifyReply): void {
-  void reply.clearCookie(REFRESH_COOKIE, { path: '/api/auth' })
+export function clearRefreshCookie(req: FastifyRequest, reply: FastifyReply): void {
+  void reply.clearCookie(REFRESH_COOKIE, {
+    path: '/api/auth',
+    domain: cookieDomainFuer(req.headers.host, config.COOKIE_DOMAIN),
+  })
 }

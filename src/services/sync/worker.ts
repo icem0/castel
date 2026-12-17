@@ -18,7 +18,8 @@ import { getDb } from '../../db/database'
 import type { OutboxEintrag, OutboxOp } from '../../db/types'
 import { jetztIso, neueUuid } from '../../domain/ids'
 import { setApiBaseUrl } from '../../auth/api'
-import { sessionLesen } from '../../auth/session'
+import { jwtLesen, sessionLesen } from '../../auth/session'
+import { erneuereToken } from '../../auth/refresh'
 import { leseGerateId } from '../../auth/device'
 import { prepareRoleForSync } from './preise'
 import {
@@ -167,6 +168,9 @@ let _authRevokedNotified = false
  * booking created mid-sync is not delayed until the next 30s tick.
  */
 let _rerunRequested = false
+/** Time of the last token renewal after a 401 — at most one per minute, so a
+ *  401 that a fresh token does not cure cannot loop. */
+let _letzterRefreshVersuch = 0
 let _rerunOpts: { token: string | null; apiBase: string } | null = null
 let _runToken = 0
 let _runAbort: AbortController | null = null
@@ -873,6 +877,20 @@ export async function runSync(opts: { token: string | null; apiBase: string }): 
     const http = e instanceof SyncHttpError ? e : null
     const timeout = e instanceof SyncTimeoutError ? e : null
 
+    // Expired JWT: renew it silently with the refresh cookie and run again
+    // right away. Only a refused renewal ends the session (auth branch below).
+    if (http?.status === 401 && Date.now() - _letzterRefreshVersuch > 60_000) {
+      _letzterRefreshVersuch = Date.now()
+      const erneuert = await erneuereToken(apiBase)
+      if (_runToken !== runToken) return
+      const neu = erneuert === 'ok' ? jwtLesen() : null
+      if (neu && neu !== token) {
+        _rerunRequested = true
+        _rerunOpts = { token: neu, apiBase }
+        return
+      }
+    }
+
     _consecutiveFailures++
     const backoffMs = computeBackoffMs(_consecutiveFailures)
     // Retry-After hat Vorrang, wenn der Server ihn gesetzt hat.
@@ -1390,6 +1408,7 @@ export function _resetSyncForTests(): void {
   _onAuthRevoked = null
   _rerunRequested = false
   _rerunOpts = null
+  _letzterRefreshVersuch = 0
   _paused = false
   _suspended = false
   _runToken = 0

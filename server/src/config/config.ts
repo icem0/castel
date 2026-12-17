@@ -23,6 +23,10 @@ const schema = z.object({
   // Auth
   JWT_SECRET: z.string().min(32, 'JWT_SECRET muss mindestens 32 Zeichen haben'),
   JWT_EXPIRES_IN: z.string().default('12h'),
+  // How long a device stays signed in without use ("remember device").
+  // Every refresh renews the window, so a device in regular use never has to
+  // sign in again; only after this many days of inactivity.
+  REFRESH_TOKEN_TAGE: z.coerce.number().int().min(1).max(400).default(180),
 
   // Version / Update
   GIT_COMMIT: z.string().default('unknown'),

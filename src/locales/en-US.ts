@@ -1873,6 +1873,10 @@ export default {
     mehrErfahren: 'Learn more (full guide)',
   },
   auth: {
+    geraetMerken: 'Stay signed in (remember this device)',
+    geraetMerkenAn:
+      'This device stays signed in as long as it is used regularly (default: up to 180 days without use). Untick on shared devices.',
+    geraetMerkenAus: 'You are signed out when the browser is closed.',
     error: {
       emailRequired: 'Please enter your email address.',
       passwordRequired: 'Please enter your password.',

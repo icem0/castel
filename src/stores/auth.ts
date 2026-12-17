@@ -12,6 +12,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { ApiError, apiFetch, getApiBaseUrl, setGlobalToken, setOn401Handler } from '../auth/api'
 import { checkDeviceReset } from '../services/sync/worker'
+import { erneuereToken, jwtAblauf, jwtIstFrisch, setTokenListener } from '../auth/refresh'
 import { AuthError } from '../auth/errors'
 import {
   credLesen,
@@ -49,7 +50,17 @@ import {
 export interface LoginOptions {
   /** Wenn true: bei Netzwerk-Fehler den lokalen PBKDF2-Cache verwenden. */
   offlineFallback?: boolean
+  /**
+   * "Angemeldet bleiben" (default true): the server sets a persistent
+   * refresh cookie, the device stays signed in for months while in use.
+   */
+  geraetMerken?: boolean
 }
+
+/** Renew the JWT proactively when it has less than this left. */
+const ERNEUERN_VOR_ABLAUF_MS = 2 * 60 * 60 * 1000
+/** How often an open app checks its JWT. */
+const PRUEF_INTERVALL_MS = 10 * 60 * 1000
 
 export const useAuthStore = defineStore('auth', () => {
   // ---------- State ----------
@@ -160,7 +171,11 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       serverAntwort = await apiFetch<LoginAntwort>('/api/auth/login', {
         method: 'POST',
-        body: { email: trimmedEmail, password: passwort },
+        body: {
+          email: trimmedEmail,
+          password: passwort,
+          geraetMerken: opts.geraetMerken !== false,
+        },
         noLogoutOn401: true,
       })
     } catch (e) {
@@ -405,12 +420,62 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /** Applies a renewed JWT (refresh cookie) to the running session. */
+  function uebernimmToken(token: string): void {
+    setGlobalToken(token)
+    if (!session.value) return
+    const ablauf = parseJwtExpiry(token)
+    const s: SessionInfo = {
+      ...session.value,
+      jwtExpiresAt: (ablauf ?? inHours(12)).toISOString(),
+    }
+    sessionSchreiben(s)
+    session.value = s
+  }
+
+  /**
+   * Keeps the session alive without asking for the password: shortly before
+   * the JWT expires (or after it expired while the device was off/offline)
+   * the refresh cookie is traded for a new one. The user is only signed out
+   * when the server refuses the renewal AND the JWT is already expired —
+   * a refused renewal with a still valid JWT (e.g. cookie blocked by a
+   * misconfigured proxy) must not end a working session early.
+   */
+  async function halteSitzungFrisch(): Promise<void> {
+    if (!session.value) return
+    const jwt = jwtLesen()
+    if (!jwt) return
+    if (jwtIstFrisch(jwt, ERNEUERN_VOR_ABLAUF_MS)) return
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
+    const ergebnis = await erneuereToken(getApiBaseUrl())
+    if (ergebnis !== 'ungueltig') return
+    const ablauf = jwtAblauf(jwtLesen())
+    if (ablauf !== null && ablauf <= Date.now()) {
+      await abmelden()
+    }
+  }
+
+  let pruefTimer: ReturnType<typeof setInterval> | null = null
+
   function init(): void {
     const jwt = jwtLesen()
     if (jwt) setGlobalToken(jwt)
-    // Rollen/Berechtigungen frisch vom Server holen (z.B. nach einer
-    // Rollenaenderung durch einen Admin).
-    if (jwt) void aktualisiereSession()
+    setTokenListener(uebernimmToken)
+    // Renew first (an expired JWT after a weekend would make the following
+    // /me call fail), then refresh roles and permissions from the server
+    // (e.g. after a role change by an admin).
+    if (jwt) {
+      void halteSitzungFrisch().finally(() => {
+        void aktualisiereSession()
+      })
+    }
+    if (typeof window !== 'undefined' && pruefTimer === null) {
+      pruefTimer = setInterval(() => void halteSitzungFrisch(), PRUEF_INTERVALL_MS)
+      window.addEventListener('online', () => void halteSitzungFrisch())
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') void halteSitzungFrisch()
+      })
+    }
     // 401 von beliebigen API-Calls: Server-User-State neu pruefen.
     // Damit reagiert die PWA auch dann auf "Server hat keinen User
     // mehr", wenn das mitten in einer aktiven Session passiert
@@ -440,6 +505,7 @@ export const useAuthStore = defineStore('auth', () => {
     anmelden,
     abmelden,
     aktualisiereSession,
+    halteSitzungFrisch,
     aendereEigenesPasswortMit,
     aktiveUserliste,
     neuerUser,

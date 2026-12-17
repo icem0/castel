@@ -2,7 +2,7 @@
 
 import type { FastifyInstance } from 'fastify'
 import argon2 from 'argon2'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull, lt, ne, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb } from '../db/client.js'
 import { users } from '../db/schema.js'
@@ -13,7 +13,7 @@ import {
   setRefreshCookie,
   clearRefreshCookie,
   readRefreshCookie,
-  REFRESH_TTL_MS,
+  refreshTtlMs,
   type JwtPayload,
 } from './jwt.js'
 import { refreshTokens } from '../db/schema.js'
@@ -27,13 +27,13 @@ import {
   type Rolle,
 } from '../domain/rollen.js'
 
-interface RefreshTokenRow {
-  id: string
-  user_id: string
-  token_hash: string
-  ablauf_am: Date
-  revoked_at: Date | null
-}
+/**
+ * How long a rotated refresh token may still be used once more. Covers a
+ * refresh response that never reached the device (mobile network drop):
+ * without it the device would hold a dead cookie and the user would have to
+ * sign in again.
+ */
+export const ROTATION_KULANZ_MS = 2 * 60 * 1000
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
   // Login-Rate-Limit Prehandler (siehe rate-limit.ts)
@@ -52,6 +52,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       })
     }
     const { email, password } = parsed.data
+    const geraetMerken = parsed.data.geraetMerken !== false
 
     const user = await ladeAktivenUserByEmail(email)
     if (!user) {
@@ -72,12 +73,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const rollen = normalisiereRollen(user.rollen)
-    const tokens = await issueTokenPair(app, user.id, user.email, rollen, req.headers['user-agent'])
-    setRefreshCookie(reply, tokens.refreshPlain)
+    const tokens = await issueTokenPair(app, user.id, user.email, rollen, req.headers['user-agent'], geraetMerken)
+    setRefreshCookie(req, reply, tokens.refreshPlain, geraetMerken)
 
     // Letzter Login speichern
     const db = getDb()
       await db.update(users).set({ letzterLoginAm: new Date() }).where(eq(users.id, user.id))
+      await raeumeRefreshTokensAuf()
 
       return reply.send({
         token: tokens.jwt,
@@ -108,26 +110,47 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       .from(refreshTokens)
       .where(eq(refreshTokens.tokenHash, tokenHash))
       .limit(1)
-    const row = rows[0] as RefreshTokenRow | undefined
-
-    if (!row || row.revoked_at !== null || row.ablauf_am.getTime() < Date.now()) {
-      clearRefreshCookie(reply)
+    const row = rows[0]
+    const ungueltig = () => {
+      clearRefreshCookie(req, reply)
       return reply.code(401).send({ code: 'REFRESH_INVALID', message: 'Refresh-Token ungültig' })
     }
+    if (!row || row.ablaufAm.getTime() < Date.now()) return ungueltig()
 
-    // Altes Token widerrufen, neues Paar ausstellen (Rotation)
-    await db.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.id, row.id))
+    // Rotation: revoke the presented token and point it to its successor.
+    // The conditional UPDATE makes the rotation atomic — of two concurrent
+    // requests with the same cookie only one wins.
+    const neueId = crypto.randomUUID()
+    const jetzt = new Date()
+    if (row.revokedAt === null) {
+      const gewonnen = await db
+        .update(refreshTokens)
+        .set({ revokedAt: jetzt, ersetztDurch: neueId })
+        .where(and(eq(refreshTokens.id, row.id), isNull(refreshTokens.revokedAt)))
+        .returning({ id: refreshTokens.id })
+      if (gewonnen.length === 0 && !(await kulanzErlaubt(row.id, neueId))) return ungueltig()
+    } else if (!(await kulanzErlaubt(row.id, neueId))) {
+      return ungueltig()
+    }
 
-    const userRows = await db.select().from(users).where(eq(users.id, row.user_id)).limit(1)
+    const userRows = await db.select().from(users).where(eq(users.id, row.userId)).limit(1)
     const user = userRows[0]
     if (!user || !user.aktiv) {
-      clearRefreshCookie(reply)
+      clearRefreshCookie(req, reply)
       return reply.code(401).send({ code: 'USER_INACTIVE', message: 'User ist deaktiviert' })
     }
 
     const rollen = normalisiereRollen(user.rollen)
-    const tokens = await issueTokenPair(app, user.id, user.email, rollen, req.headers['user-agent'])
-    setRefreshCookie(reply, tokens.refreshPlain)
+    const tokens = await issueTokenPair(
+      app,
+      user.id,
+      user.email,
+      rollen,
+      req.headers['user-agent'],
+      row.geraetMerken,
+      neueId,
+    )
+    setRefreshCookie(req, reply, tokens.refreshPlain, row.geraetMerken)
     return reply.send({ token: tokens.jwt })
   })
 
@@ -142,7 +165,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         .set({ revokedAt: new Date() })
         .where(eq(refreshTokens.tokenHash, tokenHash))
     }
-    clearRefreshCookie(reply)
+    clearRefreshCookie(req, reply)
     return reply.code(204).send()
   })
 
@@ -217,6 +240,21 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         .update(users)
         .set({ passwordHash: newHash, mustChangePassword: false })
         .where(eq(users.id, u.sub))
+      // Sign out every other device of this user: a password change is the
+      // user's way to end sessions on a lost or shared device. The device
+      // that changes the password stays signed in.
+      const eigenesCookie = readRefreshCookie(req)
+      const eigenerHash = eigenesCookie ? hashRefreshToken(eigenesCookie) : null
+      await db
+        .update(refreshTokens)
+        .set({ revokedAt: new Date() })
+        .where(
+          and(
+            eq(refreshTokens.userId, u.sub),
+            isNull(refreshTokens.revokedAt),
+            eigenerHash ? ne(refreshTokens.tokenHash, eigenerHash) : undefined,
+          ),
+        )
       return reply.code(204).send()
     },
   )
@@ -235,6 +273,8 @@ async function issueTokenPair(
   email: string,
   rollen: Rolle[],
   userAgent: string | undefined,
+  geraetMerken: boolean,
+  id: string = crypto.randomUUID(),
 ): Promise<TokenPair> {
   const db = getDb()
   const payload: JwtPayload = {
@@ -249,13 +289,52 @@ async function issueTokenPair(
   const tokenHash = hashRefreshToken(refreshPlain)
 
   await db.insert(refreshTokens).values({
-    id: crypto.randomUUID(),
+    id,
     userId,
     tokenHash,
     erstelltAm: new Date(),
-    ablaufAm: new Date(Date.now() + REFRESH_TTL_MS),
+    ablaufAm: new Date(Date.now() + refreshTtlMs(geraetMerken)),
     userAgent: userAgent ?? null,
+    geraetMerken,
   })
 
   return { jwt, refreshPlain }
+}
+
+/**
+ * Grace for an already rotated token: allowed only shortly after the
+ * rotation and only while its successor is still valid. The successor is
+ * revoked in the same step, so the chain stays one live token long. Logout,
+ * a password change or an admin action revoke the successor too, which ends
+ * the grace immediately.
+ */
+async function kulanzErlaubt(tokenId: string, neueId: string): Promise<boolean> {
+  const db = getDb()
+  const rows = await db.select().from(refreshTokens).where(eq(refreshTokens.id, tokenId)).limit(1)
+  const alt = rows[0]
+  if (!alt?.revokedAt || !alt.ersetztDurch) return false
+  if (Date.now() - alt.revokedAt.getTime() > ROTATION_KULANZ_MS) return false
+  const widerrufen = await db
+    .update(refreshTokens)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(refreshTokens.id, alt.ersetztDurch), isNull(refreshTokens.revokedAt)))
+    .returning({ id: refreshTokens.id })
+  if (widerrufen.length === 0) return false
+  // The token about to be issued is the new successor.
+  await db.update(refreshTokens).set({ ersetztDurch: neueId }).where(eq(refreshTokens.id, tokenId))
+  return true
+}
+
+/** Deletes expired tokens and tokens revoked more than a week ago. */
+async function raeumeRefreshTokensAuf(): Promise<void> {
+  const db = getDb()
+  const jetzt = Date.now()
+  await db
+    .delete(refreshTokens)
+    .where(
+      or(
+        lt(refreshTokens.ablaufAm, new Date(jetzt)),
+        lt(refreshTokens.revokedAt, new Date(jetzt - 7 * 24 * 60 * 60 * 1000)),
+      ),
+    )
 }

@@ -268,6 +268,16 @@ tatsächlichen Zustand der Liste, nicht die Erinnerung daran.
 - **Keine Secrets im Code.** API-Keys, Tokens, Passwörter und private Konfiguration gehören in `.env` (nicht eingecheckt) oder werden zur Laufzeit vom Benutzer eingegeben.
 - Vor jedem Commit ist zu prüfen, dass keine Credentials versehentlich committet wurden.
 
+## Anmeldung: Gerät merken (Sitzung)
+
+- **Das JWT lebt 12 h (`JWT_EXPIRES_IN`), das Refresh-Cookie `castel_refresh` lebt `REFRESH_TOKEN_TAGE` (Standard 180) Tage ab der letzten Nutzung.** Jeder `POST /api/auth/refresh` rotiert das Token und stellt die volle Laufzeit neu aus (Sliding Window). Ein Gerät im Einsatz muss sich also nie neu anmelden (Wunsch Matthias, v1.1.93). Vorher hat die PWA den Refresh-Endpunkt nie aufgerufen, nach 12 h warf der Sync-401 den User zur Anmeldung.
+- **Login-Häkchen „Angemeldet bleiben (Gerät merken)“** (Standard an, Wahl pro Gerät in `castel.auth.geraetMerken`): aus = Sitzungs-Cookie ohne `maxAge`, Server-TTL 1 Tag. Das Flag steht in `refresh_tokens.geraet_merken` (Migration `0037`) und wird bei jeder Rotation übernommen.
+- **PWA** (`src/auth/refresh.ts`): `erneuereToken()` tauscht das Cookie gegen ein neues JWT — eine gemeinsame Promise pro Tab, Web Locks über Tabs hinweg (sonst würden sich parallele Rotationen gegenseitig ungültig machen). Aufrufer: `apiFetch` (401 → erneuern → Anfrage einmal wiederholen; nie für `/api/auth/login|refresh|logout`), der Sync-Worker (401 → erneuern → sofort neuer Lauf, höchstens einmal pro Minute) und `auth.halteSitzungFrisch()` (Start, alle 10 min, `online`, Tab sichtbar; erneuert bei < 2 h Restlaufzeit). Abgemeldet wird nur, wenn der Server die Erneuerung **ablehnt** (401) **und** das JWT schon abgelaufen ist; ein Netzwerkfehler meldet nie ab.
+- **Kulanz für verlorene Antworten**: `refresh_tokens.ersetzt_durch` zeigt auf den Nachfolger. Ein rotiertes Token gilt 2 min (`ROTATION_KULANZ_MS`) noch einmal, solange der Nachfolger lebt; der Nachfolger wird dabei widerrufen. Logout, Passwortwechsel und Admin-Aktionen widerrufen den Nachfolger und beenden damit auch die Kulanz.
+- **Sitzungen enden** bei Logout, bei Passwortänderung (alle **anderen** Geräte des Users), bei Admin-Passwort-Reset und Deaktivierung (alle Geräte) sowie per CLI-Notfall-Reset.
+- **Cookie-Domain**: `COOKIE_DOMAIN` wird nur gesetzt, wenn es zum Host der Anfrage passt (`cookieDomainFuer`), sonst host-only. Ein falscher Wert (z. B. `localhost` aus der Vorlage) ließ den Browser das Cookie früher still verwerfen.
+- Tests: `server/src/auth/__tests__/refresh.integration.test.ts`, `cookie-domain.test.ts`, `src/auth/__tests__/refresh.test.ts`, `worker-push.test.ts` (401 → still erneuern), E2E `e2e/sitzung.spec.ts`.
+
 ## Rate-Limit & Passwort-Policy
 
 - **Der Login nutzt zwei unabhängige Zähler** (`server/src/auth/rate-limit.ts` → `loginRateLimit`, liefert ein Array von Prehandlern): einen pro **Client-IP** (`RATE_LIMIT_LOGIN_MAX`/`WINDOW`) und einen pro **Konto** (`RATE_LIMIT_LOGIN_ACCOUNT_MAX`/`WINDOW`, Standard 5 pro 15 Minuten). Ein einziger globaler Zähler taugt nicht: Hinter dem Reverse-Proxy ist `req.ip` nicht der Besucher, ein erschöpfter Zähler würde die ganze Installation und damit auch die echten Nutzer aussperren.
