@@ -1,7 +1,8 @@
 // Verwaltung von API-Keys (JWT-only, NICHT per API-Key erreichbar).
 //
 //   GET    /api/keys          -> eigene Keys
-//   POST   /api/keys          -> eigenen Key anlegen (Klartext einmalig)
+//   POST   /api/keys          -> eigenen Key anlegen (Klartext einmalig),
+//                                braucht 'apiKey.verwalten'
 //   DELETE /api/keys/:id      -> eigenen Key widerrufen
 //   GET    /api/admin/keys    -> alle Keys (Admin)
 //   DELETE /api/admin/keys/:id -> beliebigen Key widerrufen (Admin)
@@ -85,7 +86,7 @@ export async function apiKeyRoutes(app: FastifyInstance): Promise<void> {
   })
 
   // ---------- POST /api/keys ----------
-  app.post('/api/keys', { preHandler: app.requireAuth }, async (req, reply) => {
+  app.post('/api/keys', { preHandler: app.requirePermission('apiKey.verwalten') }, async (req, reply) => {
     if (!config.API_KEYS_ENABLED) {
       return reply.code(404).send({ code: 'API_DISABLED', message: 'Agenten-API ist deaktiviert' })
     }

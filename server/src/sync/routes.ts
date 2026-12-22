@@ -299,10 +299,10 @@ export async function syncRoutes(
       // Confidentiality of the inventory snapshot: without `inventur.lesen`
       // the tables stay empty, and the purchase prices and the value
       // columns (`einkaufreensCent`, `wert`) in `inventurPositionen` are
-      // only delivered with the `einkaufpreis` permission — analogously to
+      // only delivered with the `einkaufspreis` permission — analogously to
       // the `artikel` and `hersteller` mapping below (SEC-004).
       const hatInventurLesen = await hatBerechtigung(user.rollen, 'inventur.lesen')
-      const hatEinkaufpreis = await hatBerechtigung(user.rollen, 'einkaufpreis')
+      const hatEinkaufpreis = await hatBerechtigung(user.rollen, 'einkaufspreis')
 
       return reply.send({
         serverTime,

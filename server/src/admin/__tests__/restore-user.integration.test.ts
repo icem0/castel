@@ -27,6 +27,7 @@ function aktuell(): BewahrterUser {
     letzterLoginAm: null,
     mustChangePassword: false,
     anzeigename: 'Admin',
+    tokenVersion: 0,
   }
 }
 

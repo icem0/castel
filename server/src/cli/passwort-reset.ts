@@ -6,9 +6,12 @@
 //
 //   docker compose exec api node dist/cli/passwort-reset.js admin@example.com
 //
+// With `--admin` the account also gets the admin role, for when no active
+// admin is left.
+//
 // Sets a random one-time password, re-activates the account, forces a
-// password change at the next login and revokes all refresh tokens of that
-// user. Prints the one-time password once on stdout; it is never stored.
+// password change at the next login and ends all sessions and API keys of
+// that user. Prints the one-time password once on stdout; it is never stored.
 // Access to this command means shell access to the host, which already
 // implies full control over the database.
 
@@ -16,13 +19,15 @@ import { randomUUID } from 'node:crypto'
 import argon2 from 'argon2'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { getDb, closeDb } from '../db/client.js'
-import { auditLog, refreshTokens, users } from '../db/schema.js'
+import { apiKeys, auditLog, refreshTokens, users } from '../db/schema.js'
 import { generiereEinmalpasswort } from './einmalpasswort.js'
 
 async function main(): Promise<number> {
-  const email = process.argv[2]?.trim()
+  const argumente = process.argv.slice(2)
+  const alsAdmin = argumente.includes('--admin')
+  const email = argumente.find((a) => !a.startsWith('--'))?.trim()
   if (!email) {
-    console.error('Aufruf: node dist/cli/passwort-reset.js <E-Mail-Adresse>')
+    console.error('Aufruf: node dist/cli/passwort-reset.js <E-Mail-Adresse> [--admin]')
     return 2
   }
 
@@ -50,8 +55,18 @@ async function main(): Promise<number> {
   await db.transaction(async (tx) => {
     await tx
       .update(users)
-      .set({ passwordHash, aktiv: true, mustChangePassword: true })
+      .set({
+        passwordHash,
+        aktiv: true,
+        mustChangePassword: true,
+        tokenVersion: sql`${users.tokenVersion} + 1`,
+        ...(alsAdmin ? { rolle: 'admin' as const, rollen: ['admin'] } : {}),
+      })
       .where(eq(users.id, user.id))
+    await tx
+      .update(apiKeys)
+      .set({ revokedAt: jetzt })
+      .where(and(eq(apiKeys.userId, user.id), isNull(apiKeys.revokedAt)))
     await tx
       .update(refreshTokens)
       .set({ revokedAt: jetzt })
@@ -62,12 +77,13 @@ async function main(): Promise<number> {
       entitaet: 'user',
       entitaetId: user.id,
       benutzerId: null,
-      daten: {},
+      daten: alsAdmin ? { admin: true } : {},
       zeit: jetzt,
     })
   })
 
   console.log(`Passwort für ${user.email} zurückgesetzt.`)
+  if (alsAdmin) console.log('Das Konto hat jetzt die Rolle Admin.')
   console.log(`Einmalpasswort: ${passwort}`)
   console.log('Nach der Anmeldung muss ein neues Passwort gesetzt werden.')
   return 0

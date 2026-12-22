@@ -36,6 +36,7 @@ import {
   type MindestbestandEreignisRow,
   type PushOp,
 } from '../../sync/resolver.js'
+import { hatBerechtigung } from '../../domain/rollen.js'
 import { berechneBestand, berechneBestaendeProArtikel } from '../../domain/bestand.js'
 import type { NotificationGateway } from '../../services/notification-gateway.js'
 import type { ApiAuthContext } from '../../auth/api-key-auth.js'
@@ -656,6 +657,9 @@ export async function erstelleBuchung(
   const now = new Date().toISOString()
 
   if (input.typ === 'inventur') {
+    if (!(await hatBerechtigung(auth.rollen, 'buchung.erstellen'))) {
+      throw new ApiV1Error(403, 'FORBIDDEN', 'Berechtigung buchung.erstellen fehlt')
+    }
     // Bestand und Differenz muessen in derselben Transaktion gelesen und
     // geschrieben werden. Deshalb nutzen wir hier den exportierten
     // Resolver-Baustein statt des generischen Push-Pfads.

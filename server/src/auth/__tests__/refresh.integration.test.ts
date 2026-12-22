@@ -51,6 +51,15 @@ function refresh(cookie: string) {
   return app.inject({ method: 'POST', url: '/api/auth/refresh', cookies: { [REFRESH_COOKIE]: cookie } })
 }
 
+async function ichStatus(token: string): Promise<number> {
+  const r = await app.inject({
+    method: 'GET',
+    url: '/api/auth/me',
+    headers: { authorization: `Bearer ${token}` },
+  })
+  return r.statusCode
+}
+
 async function zeile(cookie: string) {
   const rows = await getDb()
     .select()
@@ -181,7 +190,12 @@ describe.skipIf(!HAT_DB)('Refresh-Token / Gerät merken', () => {
       cookies: { [REFRESH_COOKIE]: eigenes.cookie },
       payload: { oldPassword: PASSWORT, newPassword: PASSWORT + 'x' },
     })
-    expect(r.statusCode).toBe(204)
+    expect(r.statusCode).toBe(200)
+    // Old JWTs end at once, the changing device gets a new one.
+    const neu = r.json<{ token: string }>().token
+    expect(await ichStatus(anderes.token)).toBe(401)
+    expect(await ichStatus(eigenes.token)).toBe(401)
+    expect(await ichStatus(neu)).toBe(200)
     expect((await refresh(anderes.cookie)).statusCode).toBe(401)
     expect((await refresh(eigenes.cookie)).statusCode).toBe(200)
     // Back to the original password for the remaining tests.
@@ -201,6 +215,7 @@ describe.skipIf(!HAT_DB)('Refresh-Token / Gerät merken', () => {
     })
     expect(r.statusCode).toBe(204)
     expect((await refresh(cookie)).statusCode).toBe(401)
+    expect(await ichStatus(token)).toBe(401)
     await getDb()
       .update(users)
       .set({ passwordHash: await argon2.hash(PASSWORT), mustChangePassword: false })

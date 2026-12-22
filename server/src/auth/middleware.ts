@@ -28,6 +28,12 @@ declare module 'fastify' {
   }
 }
 
+/** Routes a user with a pending forced password change may still call. */
+const OHNE_PASSWORTWECHSEL: ReadonlySet<string> = new Set([
+  '/api/auth/me',
+  '/api/auth/change-password',
+])
+
 /**
  * Setzt die User-Info auf `request.authUser`, falls ein JWT vorliegt.
  * Wird als preValidation/preParsing genutzt, damit `request.authUser` schon
@@ -42,6 +48,20 @@ export async function authenticate(req: FastifyRequest, reply: FastifyReply): Pr
     const user = row[0]
     if (!user || !user.aktiv) {
       void reply.code(401).send({ code: 'USER_INACTIVE', message: 'User ist deaktiviert' })
+      return
+    }
+    // A password change or reset raises the version: older JWTs end here and
+    // the client renews with its refresh cookie, if that is still valid.
+    if ((payload.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+      void reply.code(401).send({ code: 'TOKEN_VERALTET', message: 'Bitte neu anmelden' })
+      return
+    }
+    // A one-time password only opens the door to setting an own one.
+    if (user.mustChangePassword && !OHNE_PASSWORTWECHSEL.has(req.routeOptions.url ?? '')) {
+      void reply.code(403).send({
+        code: 'PASSWORT_AENDERN',
+        message: 'Bitte zuerst ein eigenes Passwort setzen',
+      })
       return
     }
     // Rollen frisch aus der DB lesen: eine Rollenaenderung wirkt damit sofort

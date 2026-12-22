@@ -51,8 +51,8 @@ Die Details (Fundstelle, Angriffspfad, Empfehlung) stehen ausschließlich in
 
 | Bereich | zuletzt geprüft (Commit-SHA) | Datum | offen | behoben | angenommen | Fehlbefund |
 |---------|------------------------------|-------|-------|---------|------------|------------|
-| A Authentifizierung / Sessions / Tokens | 42b01858 → 326cd4d → 9052d14 → v1.1.93 | 2026-12-17 | 0 | 5 | 0 | 0 |
-| B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 → v1.1.69 → v1.1.82 → v1.1.83 → v1.1.85 | 2026-12-14 | 0 | 16 | 4 | 2 |
+| A Authentifizierung / Sessions / Tokens | 42b01858 → 326cd4d → 9052d14 → v1.1.93 → v1.1.94 | 2026-12-22 | 0 | 5 | 0 | 0 |
+| B Autorisierung (Routen einzeln) | 42b01858 → 326cd4d → 8d77c82 → 9052d14 → v1.1.69 → v1.1.82 → v1.1.83 → v1.1.85 → v1.1.94 | 2026-12-22 | 0 | 16 | 4 | 2 |
 | C Input-Validierung / Injection | 42b01858 → 326cd4d → v1.1.69 → v1.1.83 → v1.1.84 → v1.1.85 | 2026-12-14 | 0 | 2 | 0 | 0 |
 | D Frontend (XSS, CSP, lokale Speicherung) | 42b01858 → 326cd4d → v1.1.82 | 2026-12-11 | 0 | 2 | 3 | 0 |
 | E HTTP-Hardening | 42b01858 → 326cd4d → 9052d14 | 2026-12-11 | 0 | 5 | 0 | 0 |

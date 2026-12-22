@@ -67,10 +67,11 @@ export interface BuchungPayload {
  */
 export async function resolveBuchungCreate(
   tx: Tx,
-  b: BuchungPayload,
+  eingang: BuchungPayload,
   bestandQuerier: BestandQuerier,
   onSkip?: (reason: string) => void,
 ): Promise<MindestbestandEreignisRow | null> {
+  let b = eingang
   // 1) Idempotenz: gleiche ID → 200 duplicate. Buchungen sind append-only,
   //    ein späterer Push derselben ID ändert nichts. Die storno-Markierung
   //    wird NICHT aus dem Payload übernommen, sondern aus der Storno-Kette
@@ -104,6 +105,10 @@ export async function resolveBuchungCreate(
         typ: buchungen.typ,
         storno: buchungen.storno,
         stornoVon: buchungen.stornoVon,
+        menge: buchungen.menge,
+        artikelId: buchungen.artikelId,
+        standortId: buchungen.standortId,
+        standortZielId: buchungen.standortZielId,
       })
       .from(buchungen)
       .where(eq(buchungen.id, b.stornoVon))
@@ -115,7 +120,22 @@ export async function resolveBuchungCreate(
       onSkip?.('DUPLICATE_STORNO')
       return null // doppelter Storno: idempotent no-op
     }
+    // Quantity, article and location follow from the target. Only a storno
+    // that arrives before its original keeps the values of the client.
+    if (ziel) {
+      b = {
+        ...b,
+        menge: -ziel.menge,
+        artikelId: ziel.artikelId,
+        standortId: ziel.standortId,
+        standortZielId: ziel.standortZielId,
+      }
+    }
   }
+
+  // A storno booking never counts towards the stock itself — it only switches
+  // the original off (or on again).
+  if (b.typ === 'storno') b = { ...b, storno: true }
 
   // 3) Referenz-Check + Mindestbestand laden
   const a = await tx
@@ -284,10 +304,12 @@ export async function resolveUmlagerungPaar(
   db: PostgresJsDatabase<typeof schema>,
   ops: ReadonlyArray<Extract<PushOp, { entity: 'buchung' }>>,
   userId: string,
+  rollen: Rolle[],
 ): Promise<{
   events: MindestbestandEreignisRow[]
   skipped: Array<{ id: string; reason: string }>
 }> {
+  await pruefeBerechtigung(rollen, 'buchung.erstellen', 'Buchung anlegen')
   const events: MindestbestandEreignisRow[] = []
   const skipped: Array<{ id: string; reason: string }> = []
   await db.transaction(async (tx) => {

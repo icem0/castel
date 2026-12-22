@@ -298,6 +298,10 @@ router.beforeEach((to) => {
   if (!auth.istAngemeldet) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
+  // One-time password: the server refuses everything else until it is replaced.
+  if (auth.mussPasswortAendern) {
+    return to.name === 'passwort-aendern' ? true : { name: 'passwort-aendern' }
+  }
   // Berechtigungs-Gate: die Route verlangt eine (oder mehrere) Berechtigungen.
   if (requiredPermissions.length > 0 && !requiredPermissions.every((p) => auth.hat(p))) {
     return { name: 'dashboard' }

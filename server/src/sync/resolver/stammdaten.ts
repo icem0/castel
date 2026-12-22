@@ -78,15 +78,19 @@ export async function resolveArtikel(
   // vertraulichen Einkaufspreis weder setzen noch ueberschreiben:
   //   * create: explizit null (neue Artikel starten ohne Preis)
   //   * update: Feld entfernen -> der bestehende Server-Wert bleibt stehen
+  //     (gilt auch fuer ein wiederholtes create auf eine vorhandene ID)
   const payload: Record<string, unknown> = { ...op.payload }
+  const artikelId = payload['id'] as string
+  const vorhanden =
+    op.op === 'create' &&
+    (await tx.select().from(artikel).where(eq(artikel.id, artikelId)).limit(1)).length > 0
   if (!await hatBerechtigung(rollen, 'einkaufspreis')) {
-    if (op.op === 'create') {
+    if (op.op === 'create' && !vorhanden) {
       payload['einkaufspreis'] = null
     } else {
       delete payload['einkaufspreis']
     }
   }
-  const artikelId = payload['id'] as string
   if (op.op !== 'delete') {
     await stelleHerstellerReferenzSicher(tx, payload)
     normalisiereBarcode(payload)
@@ -94,8 +98,7 @@ export async function resolveArtikel(
   }
 
   if (op.op === 'create') {
-    const existing = await tx.select().from(artikel).where(eq(artikel.id, artikelId)).limit(1)
-    if (existing.length > 0) {
+    if (vorhanden) {
       // Idempotent: bereits vorhanden, einfach akzeptieren (Update-Fall)
       await schreibeArtikelMitBarcodeSchutz(payload, () =>
         applyLastWriterWins(tx, artikel, payload),
@@ -222,9 +225,20 @@ export async function resolveHersteller(
   // noch ueberschreiben.
   //   * create: explizit 0 (kein Rabatt bekannt)
   //   * update: Feld entfernen -> der bestehende Server-Wert bleibt stehen
+  //     (gilt auch fuer ein wiederholtes create auf eine vorhandene ID)
   const payload: Record<string, unknown> = { ...op.payload }
+  const herstellerId = op.payload.id as string
+  const vorhanden =
+    op.op === 'create' &&
+    (
+      await tx
+        .select({ id: hersteller.id })
+        .from(hersteller)
+        .where(eq(hersteller.id, herstellerId))
+        .limit(1)
+    ).length > 0
   if (!await hatBerechtigung(rollen, 'einkaufspreis')) {
-    if (op.op === 'create') {
+    if (op.op === 'create' && !vorhanden) {
       payload['rabattsatz'] = 0
     } else {
       delete payload['rabattsatz']
@@ -237,14 +251,8 @@ export async function resolveHersteller(
       payload['rabattsatz'] = rabattsatz.toFixed(2)
     }
   }
-  const herstellerId = op.payload.id as string
   if (op.op === 'create') {
-    const existing = await tx
-      .select({ id: hersteller.id })
-      .from(hersteller)
-      .where(eq(hersteller.id, herstellerId))
-      .limit(1)
-    if (existing.length > 0) {
+    if (vorhanden) {
       await applyLastWriterWins(tx, hersteller, payload)
     } else {
       await tx
@@ -280,20 +288,25 @@ export async function resolveStandort(
   } else {
     await pruefeBerechtigung(rollen, 'standort.schreiben', 'Standort anlegen/bearbeiten')
   }
-  if (op.op === 'create') {
-    const existing = await tx
-      .select()
-      .from(standorte)
-      .where(eq(standorte.id, op.payload.id))
-      .limit(1)
-    if (existing.length > 0) {
-      await applyLastWriterWins(tx, standorte, op.payload)
+  // Den Standard-Standort legt nur fest, wer globale Einstellungen pflegt.
+  // Alle anderen schicken das Feld beim Umbenennen nur mit — es wird
+  // ignoriert, der Server-Wert bleibt stehen.
+  const payload: Record<string, unknown> = { ...op.payload }
+  const vorhanden =
+    op.op === 'create' &&
+    (await tx.select().from(standorte).where(eq(standorte.id, op.payload.id)).limit(1)).length > 0
+  if (!(await hatBerechtigung(rollen, 'globalEinstellung'))) {
+    if (op.op === 'create' && !vorhanden) {
+      payload['standard'] = false
     } else {
-      await tx
-        .insert(standorte)
-        .values(normalizeStammdatenTimestamps(standorte, op.payload) as never)
+      delete payload['standard']
     }
-  } else if (op.op === 'update') {
+  }
+  if (op.op === 'create' && !vorhanden) {
+    await tx
+      .insert(standorte)
+      .values(normalizeStammdatenTimestamps(standorte, payload) as never)
+  } else if (op.op === 'create' || op.op === 'update') {
     // Das Hauptlagers (Standard-Standort) darf nicht archiviert werden.
     // Sonst gaebe es keinen Standard mehr, obwohl die App fest davon
     // ausgeht ("es gibt immer ein Hauptlager").
@@ -305,7 +318,7 @@ export async function resolveStandort(
         .limit(1)
       if (existing[0]?.standard === true) throw new ProtectedStandortError(op.payload.id)
     }
-    await applyLastWriterWins(tx, standorte, op.payload)
+    await applyLastWriterWins(tx, standorte, payload)
   } else if (op.op === 'delete') {
     // Das Hauptlager ist unloeschbar. Der Standard-Flag wird aus der DB
     // gelesen (nicht aus dem Payload) — ein alter oder manipulierter
@@ -434,8 +447,9 @@ export async function resolveProjekt(
   // and delete of a commission row stays admin-only (stammdaten.verwalten),
   // otherwise a plain user could alter the global picker list (SEC-005).
   await pruefeBerechtigung(rollen, 'kommission.beitragen', 'Kommission beitragen')
+  const darfAendern = await hatBerechtigung(rollen, 'stammdaten.verwalten')
   if (op.op === 'update' || op.op === 'delete') {
-    if (!(await hatBerechtigung(rollen, 'stammdaten.verwalten'))) {
+    if (!darfAendern) {
       throw new ValidationError(
         'kommission',
         'Renaming or deleting a commission row requires the stammdaten.verwalten permission',
@@ -445,7 +459,9 @@ export async function resolveProjekt(
   if (op.op === 'create') {
     const existing = await tx.select().from(projekte).where(eq(projekte.id, op.payload.id)).limit(1)
     if (existing.length > 0) {
-      await applyLastWriterWins(tx, projekte, op.payload)
+      // Retried create of an existing row: accepted, but only an update for
+      // users who may edit commissions.
+      if (darfAendern) await applyLastWriterWins(tx, projekte, op.payload)
     } else {
       await tx.insert(projekte).values(normalizeStammdatenTimestamps(projekte, op.payload) as never)
     }
