@@ -19,6 +19,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import BarcodeScanView from '../BarcodeScanView.vue'
 import { i18n } from '../../i18n'
 import { useArtikelStore } from '../../stores/artikel'
+import { sessionSchreiben } from '../../auth/session'
 import { resetDbForTests } from '../../db/database'
 import { clearLocalDbForTests } from '../../services/sync/reset-local-db'
 
@@ -48,9 +49,22 @@ vi.mock('../../composables/useBarcode', async () => {
 
 let pinia: Pinia
 
+function anmelden(rolle: string): void {
+  sessionSchreiben({
+    userId: 'u1',
+    email: 'a@b.de',
+    rolle: 'user',
+    rollen: [rolle],
+    loginAm: '2026-10-29T12:00:00.000Z',
+    mustChangePassword: false,
+    jwtExpiresAt: '2026-10-30T12:00:00.000Z',
+  })
+}
+
 beforeEach(async () => {
   resetDbForTests()
   await clearLocalDbForTests()
+  anmelden('lagerist')
   pinia = createPinia()
   setActivePinia(pinia)
   i18n.global.locale.value = 'de-DE'
@@ -60,6 +74,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await clearLocalDbForTests()
+  sessionSchreiben(null)
   vi.restoreAllMocks()
 })
 
@@ -69,6 +84,7 @@ async function setupView() {
     routes: [
       { path: '/scan', name: 'scan', component: { template: '<div>scan</div>' } },
       { path: '/artikel/neu', name: 'artikel-neu', component: { template: '<div>neu</div>' } },
+      { path: '/artikel/:id', name: 'artikel-detail', component: { template: '<div>a</div>' } },
       { path: '/buchung/neu', name: 'buchung-neu', component: { template: '<div>buchung</div>' } },
     ],
   })
@@ -108,6 +124,22 @@ describe('BarcodeScanView — Scan-Dialog', () => {
     expect(router.currentRoute.value.name).toBe('buchung-neu')
     expect(router.currentRoute.value.query.artikelId).toBe(artikel.id)
     expect(w.find('[role="dialog"]').exists()).toBe(false)
+  })
+
+  it('ohne Buchungsrecht führt der Scan zum Artikel statt in die Buchungsmaske', async () => {
+    const artikel = await useArtikelStore(pinia).anlegen({
+      titel: 'Schraube M6',
+      typ: 'Material',
+      barcode: '4006381333931',
+    })
+    anmelden('nur-lesen')
+    pinia = createPinia()
+    setActivePinia(pinia)
+    const { w, router } = await setupView()
+
+    await codeEingeben(w, '4006381333931')
+
+    expect(router.currentRoute.value.path).toBe(`/artikel/${artikel.id}`)
   })
 
   it('bietet bei unbekanntem Code an: neu anlegen oder bestehenden zuordnen', async () => {

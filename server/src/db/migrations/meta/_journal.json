@@ -274,6 +274,13 @@
       "when": 1796992171700,
       "tag": "0038_token_version",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796992271700,
+      "tag": "0039_rollen_zuweisbar",
+      "breakpoints": true
     }
   ]
 }

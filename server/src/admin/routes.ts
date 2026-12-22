@@ -29,6 +29,7 @@ import { and, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm'
 import { getDb } from '../db/client.js'
 import { einstellungen, geraete, syncErrorReports, users } from '../db/schema.js'
 import { bulkBookingRoutes } from './bulk-booking-routes.js'
+import { protokolliere } from '../domain/audit.js'
 import { normalisiereRollen } from '../domain/rollen.js'
 import { z } from 'zod'
 
@@ -131,6 +132,12 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         ),
       )
 
+      await protokolliere({
+        aktion: 'datenbank.geleert',
+        entitaet: 'datenbank',
+        entitaetId: 'domain',
+        benutzerId: req.authUser?.sub,
+      })
       return reply.send({ cleared: true })
     },
   )
@@ -382,6 +389,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         .set({ resetAm })
         .where(eq(geraete.id, deviceId))
         .returning({ id: geraete.id })
+      await protokolliere({
+        aktion: resetAm ? 'geraet.reset' : 'geraet.reset_aufgehoben',
+        entitaet: 'geraet',
+        entitaetId: deviceId,
+        benutzerId: req.authUser?.sub,
+        daten: { anzahl: result.length },
+      })
       return reply.send({
         deviceId,
         resetAm: resetAm?.toISOString() ?? null,
@@ -411,6 +425,13 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         .set({ resetAm })
         .where(eq(geraete.userId, userId))
         .returning({ id: geraete.id })
+      await protokolliere({
+        aktion: resetAm ? 'geraet.reset' : 'geraet.reset_aufgehoben',
+        entitaet: 'user',
+        entitaetId: userId,
+        benutzerId: req.authUser?.sub,
+        daten: { anzahl: result.length },
+      })
       return reply.send({
         userId,
         resetAm: resetAm?.toISOString() ?? null,

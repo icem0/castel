@@ -3,7 +3,7 @@
 // Der Server ist die einzige Quelle der Wahrheit fuer Rollen und
 // Berechtigungen (see `domain/rollen.ts` und Migration 0030).
 //
-// Zugriff: nur Benutzer mit `benutzer.verwalten` (admin).
+// Zugriff: nur Admins.
 // Die Rolle `admin` ist geschuetzt: nicht loeschbar, nicht umbenennbar,
 // hat immer alle Berechtigungen.
 
@@ -17,7 +17,13 @@ import {
   type BerechtigungInfo,
   type RolleMitBerechtigungen,
 } from '../domain/rollen.js'
-import { BERECHTIGUNG_INFO, KNOWN_PERMISSIONS } from '../domain/rollen.js'
+import {
+  BERECHTIGUNG_INFO,
+  IMMER_BERECHTIGUNGEN,
+  KNOWN_PERMISSIONS,
+  NUR_ADMIN_BERECHTIGUNGEN,
+} from '../domain/rollen.js'
+import { protokolliere } from '../domain/audit.js'
 
 const createRolleSchema = z.object({
   id: z.string().min(1).max(64).regex(/^[a-z0-9_-]+$/, 'Nur Kleinbuchstaben, Ziffern, Bindestrich und Unterstrich'),
@@ -35,6 +41,17 @@ const patchRolleSchema = z.object({
 const patchBerechtigungenSchema = z.object({
   berechtigungen: z.array(z.string()),
 })
+
+/** Message for the first right that cannot be given to a role, or null. */
+function berechtigungFehler(berechtigungen: readonly string[]): string | null {
+  for (const b of berechtigungen) {
+    if (!KNOWN_PERMISSIONS.includes(b)) return `Unbekannte Berechtigung: ${b}`
+    if (NUR_ADMIN_BERECHTIGUNGEN.includes(b)) {
+      return `Die Berechtigung "${b}" gibt es nur mit der Rolle Admin`
+    }
+  }
+  return null
+}
 
 export async function rollenRoutes(app: FastifyInstance): Promise<void> {
   // ---------- GET /api/rollen ----------
@@ -56,6 +73,9 @@ export async function rollenRoutes(app: FastifyInstance): Promise<void> {
         id,
         titel: info.titel,
         beschreibung: info.beschreibung,
+        // The role editor shows these ticked/locked instead of offering them.
+        immer: IMMER_BERECHTIGUNGEN.includes(id),
+        nurAdmin: NUR_ADMIN_BERECHTIGUNGEN.includes(id),
       }),
     )
 
@@ -86,10 +106,9 @@ export async function rollenRoutes(app: FastifyInstance): Promise<void> {
 
       const berecht = berechtigungen ?? []
       // Alle uebergebenen Berechtigungen muessen bekannt sein
-      for (const b of berecht) {
-        if (!(KNOWN_PERMISSIONS as readonly string[]).includes(b)) {
-          return reply.code(400).send({ code: 'VALIDATION', message: `Unbekannte Berechtigung: ${b}` })
-        }
+      const problem = berechtigungFehler(berecht)
+      if (problem !== null) {
+        return reply.code(400).send({ code: 'VALIDATION', message: problem })
       }
 
       await db.insert(rollen).values({
@@ -106,6 +125,13 @@ export async function rollenRoutes(app: FastifyInstance): Promise<void> {
         )
       }
 
+      await protokolliere({
+        aktion: 'rolle.angelegt',
+        entitaet: 'rolle',
+        entitaetId: id,
+        benutzerId: req.authUser?.sub,
+        daten: { berechtigungen: berecht },
+      })
       return reply.code(201).send({ id, name, beschreibung: beschreibung ?? '', berechtigungen: berecht })
     },
   )
@@ -155,6 +181,13 @@ export async function rollenRoutes(app: FastifyInstance): Promise<void> {
       if (Object.keys(update).length > 0) {
         await db.update(rollen).set(update).where(eq(rollen.id, id))
       }
+      await protokolliere({
+        aktion: 'rolle.geaendert',
+        entitaet: 'rolle',
+        entitaetId: id,
+        benutzerId: req.authUser?.sub,
+        daten: update,
+      })
 
       return reply.code(204).send()
     },
@@ -196,6 +229,12 @@ export async function rollenRoutes(app: FastifyInstance): Promise<void> {
       }
 
       await db.delete(rollen).where(eq(rollen.id, id))
+      await protokolliere({
+        aktion: 'rolle.geloescht',
+        entitaet: 'rolle',
+        entitaetId: id,
+        benutzerId: req.authUser?.sub,
+      })
       return reply.code(204).send()
     },
   )
@@ -227,21 +266,28 @@ export async function rollenRoutes(app: FastifyInstance): Promise<void> {
       }
 
       // Alle uebergebenen Berechtigungen muessen bekannt sein
-      for (const b of berechtigungen) {
-        if (!(KNOWN_PERMISSIONS as readonly string[]).includes(b)) {
-          return reply.code(400).send({ code: 'VALIDATION', message: `Unbekannte Berechtigung: ${b}` })
-        }
+      const problem = berechtigungFehler(berechtigungen)
+      if (problem !== null) {
+        return reply.code(400).send({ code: 'VALIDATION', message: problem })
       }
 
       // Bestehende loeschen, neue einsetzen
-      await db.delete(rollenBerechtigungen).where(eq(rollenBerechtigungen.rolleId, id))
+      await db.transaction(async (tx) => {
+        await tx.delete(rollenBerechtigungen).where(eq(rollenBerechtigungen.rolleId, id))
+        if (berechtigungen.length > 0) {
+          await tx
+            .insert(rollenBerechtigungen)
+            .values([...new Set(berechtigungen)].map((b) => ({ rolleId: id, berechtigung: b })))
+        }
+      })
 
-      if (berechtigungen.length > 0) {
-        await db.insert(rollenBerechtigungen).values(
-          berechtigungen.map((b) => ({ rolleId: id, berechtigung: b }))
-        )
-      }
-
+      await protokolliere({
+        aktion: 'rolle.rechte',
+        entitaet: 'rolle',
+        entitaetId: id,
+        benutzerId: req.authUser?.sub,
+        daten: { berechtigungen },
+      })
       return reply.code(204).send()
     },
   )

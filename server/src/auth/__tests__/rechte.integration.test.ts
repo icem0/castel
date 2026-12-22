@@ -19,6 +19,7 @@ import {
   akkuProjekte,
   apiKeys,
   artikel,
+  auditLog,
   buchungen,
   hersteller,
   projekte,
@@ -211,6 +212,60 @@ describe.skipIf(!HAT_DB)('Rollen und Rechte (Integration, echte Postgres)', () =
     expect(liste.find((r) => r.id === rolle)).toMatchObject({ aktiv: false })
   })
 
+  it('eigene Rollen sind zuweisbar, unbekannte und deaktivierte nicht', async () => {
+    const admin = await login('admin')
+    const rolle = id('packer')
+    expect(
+      (await ruf(admin, 'POST', '/api/rollen', { id: rolle, name: 'Packer', berechtigungen: ['buchung.erstellen'] }))
+        .statusCode,
+    ).toBe(201)
+    const userId = await legeUserAn('packer-user', ['user'])
+    const setze = (stack: string[]) => ruf(admin, 'PATCH', `/api/users/${userId}`, { rollen: stack })
+    expect((await setze([rolle])).statusCode).toBe(204)
+    const ich = (await ruf(await login('packer-user'), 'GET', '/api/auth/me')).json<{
+      rollen: string[]
+      berechtigungen: string[]
+    }>()
+    // Exactly the rights of the role plus reading the master data.
+    expect(ich.rollen).toEqual([rolle])
+    expect([...ich.berechtigungen].sort()).toEqual(
+      ['artikel.lesen', 'buchung.erstellen', 'mindestbestand.lesen', 'standort.lesen'].sort(),
+    )
+    expect((await setze(['gibt-es-nicht'])).json()).toMatchObject({ code: 'ROLLE_UNGUELTIG' })
+
+    const eintraege = await getDb().select().from(auditLog).where(eq(auditLog.entitaetId, userId))
+    expect(eintraege.map((e) => e.aktion)).toContain('user.geaendert')
+
+    await ruf(admin, 'PATCH', `/api/rollen/${rolle}`, { aktiv: false })
+    expect((await setze([rolle, 'user'])).statusCode).toBe(204) // already held: may stay
+    expect((await setze(['user'])).statusCode).toBe(204)
+    expect((await setze([rolle])).json()).toMatchObject({ code: 'ROLLE_UNGUELTIG' })
+  })
+
+  it('Admin-Rechte sind für andere Rollen nicht anhakbar', async () => {
+    const admin = await login('admin')
+    const r = await ruf(admin, 'POST', '/api/rollen', {
+      id: id('schatten'),
+      name: 'S',
+      berechtigungen: ['benutzer.verwalten'],
+    })
+    expect(r.statusCode).toBe(400)
+  })
+
+  it('„Nur lesen“ kann weder buchen noch stornieren', async () => {
+    for (const typ of ['einlagerung', 'storno']) {
+      const r = await push(
+        {
+          op: 'create',
+          entity: 'buchung',
+          payload: { id: id('nl'), artikelId: id('a'), standortId: id('s'), typ, menge: 1, storno: false, erstelltAm: NEU, erstelltVon: 'x' },
+        },
+        ['nur-lesen'],
+      )
+      expect(r.errors[0]?.code).toBe('VALIDATION')
+    }
+  })
+
   it('wiederholtes create ohne Preisrecht lässt vertrauliche Werte stehen', async () => {
     const db = getDb()
     await db.insert(hersteller).values({
@@ -327,8 +382,7 @@ describe.skipIf(!HAT_DB)('Rollen und Rechte (Integration, echte Postgres)', () =
       payload: { id: id(`u${n}`), artikelId: id('a'), standortId: id('s'), typ: 'umlagerung', menge, paarId: id('paar'), storno: false, erstelltAm: NEU, erstelltVon: 'x' },
     })
     const ops = [haelfte(1, -1), haelfte(2, 1)] as PushOp[]
-    // A stack of an unknown role would still contain `user`; take its right away.
-    const ohne = await resolvePushOhneRecht(ops)
+    const ohne = await resolvePush(getDb(), ops, id('lagerist'), ['nur-lesen'])
     expect(ohne.accepted).toEqual([])
     expect(ohne.errors).toHaveLength(2)
 
@@ -343,19 +397,8 @@ describe.skipIf(!HAT_DB)('Rollen und Rechte (Integration, echte Postgres)', () =
     await expect(
       erstelleBuchung(
         { typ: 'inventur', artikelId: id('a'), standortId: id('s'), sollMenge: 9 } as never,
-        { userId: id('lagerist'), rollen: [], apiKeyId: 'k', scopes: ['write'], email: '', keyPrefix: '' },
+        { userId: id('lagerist'), rollen: ['nur-lesen'], apiKeyId: 'k', scopes: ['write'], email: '', keyPrefix: '' },
       ),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 })
-
-/** Calls the pair resolver with an empty role stack (`resolvePush` always adds `user`). */
-async function resolvePushOhneRecht(ops: PushOp[]) {
-  const { resolveUmlagerungPaar } = await import('../../sync/resolver/buchung.js')
-  try {
-    await resolveUmlagerungPaar(getDb(), ops as never, id('lagerist'), [])
-    return { accepted: ops, errors: [] }
-  } catch (e) {
-    return { accepted: [], errors: ops.map(() => e) }
-  }
-}

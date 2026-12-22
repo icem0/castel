@@ -40,12 +40,18 @@ export interface RolleDto {
   beschreibung: string
   rechte: string[]
   berechtigungen: Permission[]
+  /** false = deactivated; missing in cached answers of older servers. */
+  aktiv?: boolean
 }
 
 export interface BerechtigungDto {
   id: Permission
   titel: string
   beschreibung: string
+  /** Everyone has this right, it cannot be removed from a role. */
+  immer?: boolean
+  /** Only the admin role can have this right. */
+  nurAdmin?: boolean
 }
 
 /** Antwort von GET /api/rollen — Matrix + Beschreibungen fuer die Legende. */

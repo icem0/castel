@@ -9,7 +9,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { holeRollenMatrix, type RollenMatrixDto } from '../auth/users'
-import { ROLLEN, ROLLEN_INFO, type Permission, type Rolle } from '../domain/rollen'
+import { istStandardRolle, ROLLEN, ROLLEN_INFO, type Rolle } from '../domain/rollen'
 
 const LS_MATRIX = 'castel.rollen.matrix'
 
@@ -70,21 +70,25 @@ export const useRollenStore = defineStore('rollen', () => {
   const rollen = computed(() => matrix.value.rollen)
   const berechtigungen = computed(() => matrix.value.berechtigungen)
 
+  function info(id: Rolle) {
+    return istStandardRolle(id) ? ROLLEN_INFO[id] : undefined
+  }
+
   function titel(id: Rolle): string {
-    return matrix.value.rollen.find((r) => r.id === id)?.titel ?? ROLLEN_INFO[id].titel
+    return matrix.value.rollen.find((r) => r.id === id)?.titel ?? info(id)?.titel ?? id
   }
 
   function beschreibung(id: Rolle): string {
     return (
-      matrix.value.rollen.find((r) => r.id === id)?.beschreibung ?? ROLLEN_INFO[id].beschreibung
+      matrix.value.rollen.find((r) => r.id === id)?.beschreibung ?? info(id)?.beschreibung ?? ''
     )
   }
 
   function rechte(id: Rolle): string[] {
-    return matrix.value.rollen.find((r) => r.id === id)?.rechte ?? [...ROLLEN_INFO[id].rechte]
+    return matrix.value.rollen.find((r) => r.id === id)?.rechte ?? [...(info(id)?.rechte ?? [])]
   }
 
-  function berechtigungTitel(id: Permission): string {
+  function berechtigungTitel(id: string): string {
     return matrix.value.berechtigungen.find((b) => b.id === id)?.titel ?? id
   }
 

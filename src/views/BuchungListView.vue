@@ -19,6 +19,7 @@ const buchungStore = useBuchungStore()
 const artikelStore = useArtikelStore()
 const standortStore = useStandortStore()
 const auth = useAuthStore()
+const darfUmbuchen = computed(() => auth.hat('buchung.erstellen') && auth.hat('buchung.storno'))
 
 /** Number of table columns; the comment row spans all of them. */
 const SPALTEN = 8
@@ -151,7 +152,9 @@ async function stornoAufheben(s: Buchung): Promise<void> {
   <section class="view">
     <header class="view-head">
       <h1>{{ t('view.buchung.h1') }}</h1>
-      <RouterLink to="/buchung/neu" class="btn primary">{{ t('view.common.neu') }}</RouterLink>
+      <RouterLink v-if="auth.hat('buchung.erstellen')" to="/buchung/neu" class="btn primary">{{
+        t('view.common.neu')
+      }}</RouterLink>
     </header>
 
     <div class="filter-bar">
@@ -257,7 +260,7 @@ async function stornoAufheben(s: Buchung): Promise<void> {
             <td>{{ b.erstelltVon }}</td>
             <td class="actions-cell">
               <button
-                v-if="!istStorniert(b) && b.typ !== 'kommission'"
+                v-if="auth.hat('buchung.storno') && !istStorniert(b) && b.typ !== 'kommission'"
                 type="button"
                 class="danger"
                 :disabled="laufend"
@@ -266,7 +269,7 @@ async function stornoAufheben(s: Buchung): Promise<void> {
                 {{ t('view.buchung.stornoAktion') }}
               </button>
               <button
-                v-if="istAufhebbar(b)"
+                v-if="auth.hat('buchung.storno') && istAufhebbar(b)"
                 type="button"
                 class="btn"
                 :disabled="laufend"
@@ -274,7 +277,11 @@ async function stornoAufheben(s: Buchung): Promise<void> {
               >
                 {{ t('view.buchung.stornoAufhebenAktion') }}
               </button>
-              <RouterLink v-if="b.typ === 'kommission'" :to="`/kommission/${b.id}`" class="btn">
+              <RouterLink
+                v-if="darfUmbuchen && b.typ === 'kommission'"
+                :to="`/kommission/${b.id}`"
+                class="btn"
+              >
                 …
               </RouterLink>
             </td>

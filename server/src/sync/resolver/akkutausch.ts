@@ -4,7 +4,7 @@
 import { desc, eq } from 'drizzle-orm'
 import { akkuBestellungen, akkuNetzteile, akkuProjekte } from '../../db/schema.js'
 import { NichtLetzteBestellungError, ValidationError } from '../../domain/errors.js'
-import { hatBerechtigung, pruefeAkkutauschRolle, type Rolle } from '../../domain/rollen.js'
+import { hatBerechtigung, pruefeAkkutauschRolle, pruefeBerechtigung, type Rolle } from '../../domain/rollen.js'
 import type { Tx } from './stammdaten.js'
 import { applyLastWriterWins, normalizeStammdatenTimestamps } from './lww.js'
 import type { PushOp } from '../resolver.js'
@@ -84,10 +84,12 @@ export async function resolveAkkuProjekt(
   op: Extract<PushOp, { entity: 'akku_projekt' }>,
   rollen: Rolle[],
 ): Promise<void> {
-  // Project batteries may be ADDED by every role — editing and soft-deleting
+  // Project batteries may be ADDED by everyone who may book — editing and soft-deleting
   // (both arrive as `update`) stays reserved for admins.
   if (op.op !== 'create') {
     await pruefeAkkutauschRolle(rollen)
+  } else if (!(await hatBerechtigung(rollen, 'akkutausch.verwalten'))) {
+    await pruefeBerechtigung(rollen, 'buchung.erstellen', 'Projektakku anlegen')
   }
   await resolveAkkuDatensatz(
     tx,

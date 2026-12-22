@@ -129,6 +129,7 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
         icon: 'etiketten',
         labelKey: 'view.barcode.h1',
         infoKey: 'view.settings.menu.info.etiquetters',
+        darf: () => auth.hat('etikett.drucken'),
       },
       {
         to: '/import',
@@ -176,6 +177,7 @@ const menus: Array<{ titleKey: string; icon: string; items: MenuItem[] }> = [
         icon: 'katalog',
         labelKey: 'view.settings.artikelKataloge',
         infoKey: 'view.settings.menu.info.artikelKataloge',
+        darf: () => auth.hat('katalog.lesen'),
       },
     ],
   },
