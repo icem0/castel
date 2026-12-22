@@ -11,8 +11,18 @@
 // `src/domain/__tests__/rollen-drift.test.ts` (liest die Server-Datei als
 // Text und vergleicht die ID-Listen).
 
-export const ROLLEN = ['user', 'lagerist', 'admin'] as const
-export type Rolle = (typeof ROLLEN)[number]
+/** Roles shipped with the app. Admins can add more, those exist only on the server. */
+export const ROLLEN = [
+  'user',
+  'lagerist',
+  'nur-lesen',
+  'buchhaltung',
+  'lagerleitung',
+  'admin',
+] as const
+export type StandardRolle = (typeof ROLLEN)[number]
+/** Role id; any role of the server, see `stores/rollen.ts`. */
+export type Rolle = string
 
 export const PERMISSIONS = [
   // ---------- Lesen ----------
@@ -62,6 +72,7 @@ const USER_BEREECHTIGUNGEN: readonly Permission[] = [
 ]
 
 const LAGERIST_BEREECHTIGUNGEN: readonly Permission[] = [
+  ...USER_BEREECHTIGUNGEN,
   'artikel.schreiben',
   'artikel.loeschen',
   'standort.schreiben',
@@ -73,11 +84,42 @@ const LAGERIST_BEREECHTIGUNGEN: readonly Permission[] = [
   'inventur.export',
 ]
 
+const NUR_LESEN_BEREECHTIGUNGEN: readonly Permission[] = [
+  'artikel.lesen',
+  'standort.lesen',
+  'mindestbestand.lesen',
+  'katalog.lesen',
+  'geraet.lokal',
+]
+
+const BUCHHALTUNG_BEREECHTIGUNGEN: readonly Permission[] = [
+  'artikel.lesen',
+  'standort.lesen',
+  'mindestbestand.lesen',
+  'katalog.lesen',
+  'geraet.lokal',
+  'einkaufspreis',
+  'inventur.lesen',
+  'inventur.export',
+]
+
+const LAGERLEITUNG_BEREECHTIGUNGEN: readonly Permission[] = [
+  ...LAGERIST_BEREECHTIGUNGEN,
+  'standort.loeschen',
+  'einkaufspreis',
+  'stammdaten.verwalten',
+  'akkutausch.verwalten',
+  'import.fuehren',
+]
+
 const ADMIN_BEREECHTIGUNGEN: readonly Permission[] = PERMISSIONS
 
-export const ROLLEN_BEREECHTIGUNGEN: Record<Rolle, readonly Permission[]> = {
+export const ROLLEN_BEREECHTIGUNGEN: Record<StandardRolle, readonly Permission[]> = {
   user: USER_BEREECHTIGUNGEN,
   lagerist: LAGERIST_BEREECHTIGUNGEN,
+  'nur-lesen': NUR_LESEN_BEREECHTIGUNGEN,
+  buchhaltung: BUCHHALTUNG_BEREECHTIGUNGEN,
+  lagerleitung: LAGERLEITUNG_BEREECHTIGUNGEN,
   admin: ADMIN_BEREECHTIGUNGEN,
 }
 
@@ -87,7 +129,7 @@ export interface RollenInfo {
   rechte: readonly string[]
 }
 
-export const ROLLEN_INFO: Record<Rolle, RollenInfo> = {
+export const ROLLEN_INFO: Record<StandardRolle, RollenInfo> = {
   user: {
     titel: 'User',
     beschreibung:
@@ -109,6 +151,26 @@ export const ROLLEN_INFO: Record<Rolle, RollenInfo> = {
       'Standorte anlegen, umbenennen und archivieren',
       'Mindestbestand je Artikel und Standort setzen',
     ],
+  },
+  'nur-lesen': {
+    titel: 'Nur lesen',
+    beschreibung: 'Bestand, Artikel und Buchungen ansehen, nichts ändern.',
+    rechte: ['Artikel, Bestände und Buchungen ansehen'],
+  },
+  buchhaltung: {
+    titel: 'Buchhaltung',
+    beschreibung: 'Lesen, Einkaufspreise sehen, Inventur einsehen und exportieren.',
+    rechte: [
+      'Artikel, Bestände und Buchungen ansehen',
+      'Einkaufspreise sehen',
+      'Inventur einsehen und exportieren',
+    ],
+  },
+  lagerleitung: {
+    titel: 'Lagerleitung',
+    beschreibung:
+      'Alles rund ums Lager inklusive Preise, Stammdaten, Akkutausch und Import, ohne Benutzer und Backup.',
+    rechte: ['Alles, was der Lagerist darf', 'Preise, Stammdaten, Akkutausch und Import'],
   },
   admin: {
     titel: 'Admin',
@@ -230,7 +292,7 @@ export const BERECHTIGUNG_INFO: Record<Permission, BerechtigungInfo> = {
 }
 
 export function istRolle(value: unknown): value is Rolle {
-  return typeof value === 'string' && (ROLLEN as readonly string[]).includes(value)
+  return typeof value === 'string' && value.length > 0
 }
 
 export function istBerechtigung(value: unknown): value is Permission {
@@ -247,9 +309,17 @@ export function normalisiereRollen(input: unknown): Rolle[] {
   const bekannt = rohen.filter(istRolle)
   if (bekannt.includes('admin')) return ['admin']
 
-  const set = new Set<Rolle>(bekannt)
-  set.add('user')
-  return ROLLEN.filter((r) => set.has(r))
+  // No implicit `user`: a role may also allow less (e.g. "Nur lesen").
+  return bekannt.length > 0 ? [...new Set(bekannt)] : ['user']
+}
+
+/** Rights of a shipped role; roles that only the server knows count as empty. */
+function rechteVon(rolle: Rolle): readonly Permission[] {
+  return istStandardRolle(rolle) ? ROLLEN_BEREECHTIGUNGEN[rolle] : []
+}
+
+export function istStandardRolle(rolle: string): rolle is StandardRolle {
+  return (ROLLEN as readonly string[]).includes(rolle)
 }
 
 export function istAdmin(rollen: readonly Rolle[] | undefined | null): boolean {
@@ -261,7 +331,7 @@ export function berechtigungenFuer(rollen: readonly Rolle[] | undefined | null):
   if (istAdmin(rollen)) return [...PERMISSIONS]
   const set = new Set<Permission>()
   for (const rolle of rollen) {
-    for (const p of ROLLEN_BEREECHTIGUNGEN[rolle] ?? []) set.add(p)
+    for (const p of rechteVon(rolle)) set.add(p)
   }
   return PERMISSIONS.filter((p) => set.has(p))
 }
@@ -272,7 +342,7 @@ export function hatBerechtigung(
 ): boolean {
   if (istAdmin(rollen)) return true
   if (!rollen) return false
-  return rollen.some((rolle) => ROLLEN_BEREECHTIGUNGEN[rolle]?.includes(berechtigung) ?? false)
+  return rollen.some((rolle) => rechteVon(rolle).includes(berechtigung))
 }
 
 export function legacyRolle(rollen: readonly Rolle[]): 'admin' | 'user' {

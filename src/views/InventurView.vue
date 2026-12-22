@@ -31,7 +31,7 @@ const darfEinstellen = computed(() => auth.hat('inventur.stichtag'))
 const darfAbschliessen = computed(() => auth.hat('inventur.abschliessen'))
 const darfLesen = computed(() => auth.hat('inventur.lesen'))
 const darfExportieren = computed(() => auth.hat('inventur.export'))
-const darfErfassen = computed(() => auth.hat('inventur.erstellen'))
+const darfErfassen = computed(() => auth.hat('inventur.erstellen') && auth.hat('buchung.erstellen'))
 
 // ---------------------------------------------------------------------------
 // Geführte Inventur: Artikel/Standorte ohne Inventur-Buchung

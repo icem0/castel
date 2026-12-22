@@ -35,7 +35,6 @@ import {
   raeumeLeereVerzeichnisse,
 } from './cleanup.js'
 import type { DatanormEncoding, DatanormFormat } from './types.js'
-import { istAdmin as istAdminRolle } from '../domain/rollen.js'
 
 const MAX_PAGE = 100
 const DEFAULT_PAGE = 20
@@ -98,13 +97,13 @@ export async function datanormRoutes(app: FastifyInstance): Promise<void> {
   // Supplier list for the picker's first step. Returns active suppliers by
   // default; admins can include inactive ones (they may need to re-upload a
   // catalogue for a supplier nobody confirmed yet).
-  app.get('/api/lieferanten', { preHandler: app.requireAuth }, async (req, reply) => {
+  app.get('/api/lieferanten', { preHandler: app.requirePermission('katalog.lesen') }, async (req, reply) => {
     const db = getDb()
     const alle = (req.query as { alle?: string }).alle === 'true'
     const nurAktive = (req.query as { aktiv?: string }).aktiv !== 'false'
-    const istAdmin = istAdminRolle(req.authUser?.rollen)
-    // Only admins ever see inactive suppliers.
-    const filterAktiv = alle && istAdmin ? undefined : nurAktive ? eq(lieferanten.aktiv, true) : undefined
+    const darfPflegen = req.authUser?.berechtigungen.includes('stammdaten.verwalten') ?? false
+    // Only users who maintain suppliers see inactive ones.
+    const filterAktiv = alle && darfPflegen ? undefined : nurAktive ? eq(lieferanten.aktiv, true) : undefined
 
     const rows = await db
       .select({
@@ -134,7 +133,7 @@ export async function datanormRoutes(app: FastifyInstance): Promise<void> {
   // be able to set it deliberately (and correct a typo afterwards).
   app.post<{ Body: { name?: string; matchcode?: string; ort?: string; strasse?: string; plz?: string; email?: string; telefon?: string; aktiv?: boolean } }>(
     '/api/lieferanten',
-    { preHandler: app.requireAdmin },
+    { preHandler: app.requirePermission('stammdaten.verwalten') },
     async (req, reply) => {
       const name = (req.body?.name ?? '').trim()
       if (name === '' || name.length > 120) {
@@ -181,7 +180,7 @@ export async function datanormRoutes(app: FastifyInstance): Promise<void> {
   app.patch<{
     Params: { id: string }
     Body: { name?: string; aktiv?: boolean; matchcode?: string; ort?: string; format?: string }
-  }>('/api/lieferanten/:id', { preHandler: app.requireAdmin }, async (req, reply) => {
+  }>('/api/lieferanten/:id', { preHandler: app.requirePermission('stammdaten.verwalten') }, async (req, reply) => {
     const db = getDb()
     const sets: Record<string, unknown> = { geaendertAm: new Date() }
     if (typeof req.body?.name === 'string' && req.body.name.trim() !== '') {
@@ -214,7 +213,7 @@ export async function datanormRoutes(app: FastifyInstance): Promise<void> {
   // free-text field, not a foreign key.
   app.delete<{ Params: { id: string } }>(
     '/api/lieferanten/:id',
-    { preHandler: app.requireAdmin },
+    { preHandler: app.requirePermission('stammdaten.verwalten') },
     async (req, reply) => {
       const db = getDb()
       const id = req.params.id
@@ -294,7 +293,7 @@ export async function datanormRoutes(app: FastifyInstance): Promise<void> {
   // `datei_id` is set to NULL by the FK, exactly like the retention cleanup).
   app.post<{ Params: { id: string } }>(
     '/api/lieferanten/:id/katalog-leeren',
-    { preHandler: app.requireAdmin },
+    { preHandler: app.requirePermission('stammdaten.verwalten') },
     async (req, reply) => {
       const db = getDb()
       const id = req.params.id
@@ -367,7 +366,7 @@ export async function datanormRoutes(app: FastifyInstance): Promise<void> {
   // column (with the matchcode as a fallback, since some suppliers key their
   // articles by EAN). Anything else is a substring search over matchcode and
   // title.
-  app.get('/api/datanorm/artikel', { preHandler: app.requireAuth }, async (req, reply) => {
+  app.get('/api/datanorm/artikel', { preHandler: app.requirePermission('katalog.lesen') }, async (req, reply) => {
     const q = req.query as {
       lieferantId?: string
       q?: string
@@ -487,7 +486,7 @@ export async function datanormRoutes(app: FastifyInstance): Promise<void> {
   // ---------- GET /api/datanorm/artikel/:id ----------
   app.get<{ Params: { id: string } }>(
     '/api/datanorm/artikel/:id',
-    { preHandler: app.requireAuth },
+    { preHandler: app.requirePermission('katalog.lesen') },
     async (req, reply) => {
       const db = getDb()
       const rows = await db
@@ -522,7 +521,7 @@ export async function datanormRoutes(app: FastifyInstance): Promise<void> {
   // hard DATANORM_MAX_FILE_BYTES cap bounds the memory.
   app.post(
     '/api/datanorm/upload',
-    { preHandler: app.requireAdmin },
+    { preHandler: app.requirePermission('stammdaten.verwalten') },
     async (req: FastifyRequest, reply: FastifyReply) => {
       let lieferantId = ''
       let encodingRaw = ''
@@ -593,7 +592,7 @@ export async function datanormRoutes(app: FastifyInstance): Promise<void> {
   // finishes.
   app.get<{ Params: { id: string } }>(
     '/api/datanorm/import/:id/progress',
-    { preHandler: app.requireAdmin },
+    { preHandler: app.requirePermission('stammdaten.verwalten') },
     async (req, reply) => {
       const importId = req.params.id
       reply.raw.writeHead(200, {
@@ -647,7 +646,7 @@ export async function datanormRoutes(app: FastifyInstance): Promise<void> {
   )
 
   // ---------- GET /api/datanorm/importe ----------
-  app.get('/api/datanorm/importe', { preHandler: app.requireAdmin }, async (req, reply) => {
+  app.get('/api/datanorm/importe', { preHandler: app.requirePermission('stammdaten.verwalten') }, async (req, reply) => {
     const db = getDb()
     const q = req.query as { lieferantId?: string; limit?: string; page?: string }
     const limit = positiveInt(q.limit, DEFAULT_PAGE, MAX_PAGE)
@@ -697,7 +696,7 @@ export async function datanormRoutes(app: FastifyInstance): Promise<void> {
   // ---------- GET /api/datanorm/importe/:id ----------
   app.get<{ Params: { id: string } }>(
     '/api/datanorm/importe/:id',
-    { preHandler: app.requireAdmin },
+    { preHandler: app.requirePermission('stammdaten.verwalten') },
     async (req, reply) => {
       const db = getDb()
       const rows = await db
@@ -726,7 +725,7 @@ export async function datanormRoutes(app: FastifyInstance): Promise<void> {
   // ---------- POST /api/datanorm/cleanup ----------
   // Manual retention run. The nightly cron (see cleanup-cron.ts) does this
   // automatically; the endpoint exists so an admin can reclaim space now.
-  app.post('/api/datanorm/cleanup', { preHandler: app.requireAdmin }, async (req, reply) => {
+  app.post('/api/datanorm/cleanup', { preHandler: app.requirePermission('stammdaten.verwalten') }, async (req, reply) => {
     const ergebnis = await raeumeAlteDateien(req.log)
     return reply.send(ergebnis)
   })

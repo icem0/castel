@@ -1,180 +1,141 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { useAuthStore } from '../stores/auth'
-import { useRouter } from 'vue-router'
+// Roles and their rights. One card per role; "Bearbeiten" opens the same
+// form that also creates a new role.
+
+import { computed, onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { apiFetch } from '../auth/api'
+import { useRollenStore } from '../stores/rollen'
+import type { RolleDto } from '../auth/users'
 
-const auth = useAuthStore()
-const router = useRouter()
-
-// Nur admins dueren diese Seite
-if (!auth.hat('benutzer.verwalten')) {
-  router.push('/')
-}
-
-type RolleDto = {
-  id: string
-  titel: string
-  beschreibung: string
-  berechtigungen: string[]
-  aktiv: boolean
-}
-
-type BerechtigungDto = {
-  id: string
-  titel: string
-  beschreibung: string
-}
-
-const rollen = ref<RolleDto[]>([])
-const alleBerechtigungen = ref<BerechtigungDto[]>([])
+const rollenStore = useRollenStore()
 
 const laden = ref(false)
+const speichernLaufend = ref(false)
 const fehler = ref('')
 const meldung = ref('')
 
-// Formular fuer neue Rolle
-const formularOffen = ref(false)
-const neueId = ref('')
-const neueName = ref('')
-const neueBeschreibung = ref('')
-const neueBerechtigungen = ref<string[]>([])
+/** null = closed, '' = new role, otherwise the id of the edited role. */
+const formularFuer = ref<string | null>(null)
+const name = ref('')
+const beschreibung = ref('')
+const aktiv = ref(true)
+const rechte = ref<string[]>([])
 
-// Bearbeitung einer bestehenden Rolle
-const bearbeiteteRolle = ref<string | null>(null)
-const bearbeiteName = ref('')
-const bearbeiteBeschreibung = ref('')
-const bearbeiteBerechtigungen = ref<string[]>([])
-const bearbeiteAktiv = ref(true)
-const bearbeitenLaden = ref(false)
-
-async function ladeDaten(): Promise<void> {
-  laden.value = true
-  try {
-    const daten = await apiFetch<{ rollen: RolleDto[]; berechtigungen: BerechtigungDto[] }>(
-      '/api/rollen',
-    )
-    rollen.value = daten.rollen.map((r) => ({
-      id: r.id,
-      titel: r.titel,
-      beschreibung: r.beschreibung,
-      berechtigungen: r.berechtigungen,
-      aktiv: r.aktiv,
-    }))
-    alleBerechtigungen.value = daten.berechtigungen
-  } catch (e) {
-    fehler.value = e instanceof Error ? e.message : 'Daten konnten nicht geladen werden'
-  } finally {
-    laden.value = false
-  }
-}
-
-async function rolleAnlegen(): Promise<void> {
-  if (!neueId.value.trim() || !neueName.value.trim()) {
-    fehler.value = 'ID und Name sind erforderlich'
-    return
-  }
-  laden.value = true
-  fehler.value = ''
-  try {
-    await apiFetch('/api/rollen', {
-      method: 'POST',
-      body: {
-        id: neueId.value.trim(),
-        name: neueName.value.trim(),
-        beschreibung: neueBeschreibung.value.trim(),
-        berechtigungen: neueBerechtigungen.value,
-      },
-    })
-    formularOffen.value = false
-    neueId.value = ''
-    neueName.value = ''
-    neueBeschreibung.value = ''
-    neueBerechtigungen.value = []
-    meldung.value = 'Rolle angelegt'
-    await ladeDaten()
-  } catch (e) {
-    fehler.value = e instanceof Error ? e.message : 'Rolle konnte nicht angelegt werden'
-  } finally {
-    laden.value = false
-  }
-}
-
-async function rolleLoeschen(id: string): Promise<void> {
-  if (!confirm('Rolle wirklich loeschen?')) return
-  laden.value = true
-  try {
-    await apiFetch(`/api/rollen/${id}`, { method: 'DELETE' })
-    meldung.value = 'Rolle geloescht'
-    await ladeDaten()
-  } catch (e) {
-    fehler.value = e instanceof Error ? e.message : 'Rolle konnte nicht geloescht werden'
-  } finally {
-    laden.value = false
-  }
-}
-
-function bearbeitenOeffnen(r: RolleDto): void {
-  bearbeiteteRolle.value = r.id
-  bearbeiteName.value = r.titel
-  bearbeiteBeschreibung.value = r.beschreibung
-  bearbeiteBerechtigungen.value = [...r.berechtigungen]
-  bearbeiteAktiv.value = r.aktiv
-}
-
-async function bearbeitenSpeichern(): Promise<void> {
-  if (!bearbeiteteRolle.value) return
-  bearbeitenLaden.value = true
-  try {
-    await apiFetch(`/api/rollen/${bearbeiteteRolle.value}`, {
-      method: 'PATCH',
-      body: {
-        name: bearbeiteName.value.trim(),
-        beschreibung: bearbeiteBeschreibung.value.trim(),
-        aktiv: bearbeiteAktiv.value,
-      },
-    })
-    bearbeiteteRolle.value = null
-    meldung.value = 'Rolle aktualisiert'
-    await ladeDaten()
-  } catch (e) {
-    fehler.value = e instanceof Error ? e.message : 'Rolle konnte nicht aktualisiert werden'
-  } finally {
-    bearbeitenLaden.value = false
-  }
-}
-
-async function berechtigungenSpeichern(id: string): Promise<void> {
-  const r = rollen.value.find((x) => x.id === id)
-  if (!r) return
-  laden.value = true
-  try {
-    await apiFetch(`/api/rollen/${id}/berechtigungen`, {
-      method: 'PATCH',
-      body: { berechtigungen: r.berechtigungen },
-    })
-    meldung.value = 'Berechtigungen aktualisiert'
-  } catch (e) {
-    fehler.value =
-      e instanceof Error ? e.message : 'Berechtigungen konnten nicht aktualisiert werden'
-  } finally {
-    laden.value = false
-  }
-}
-
-function toggleBerechtigung(liste: string[], id: string): void {
-  const idx = liste.indexOf(id)
-  if (idx >= 0) liste.splice(idx, 1)
-  else liste.push(id)
-}
+const rollen = computed(() => rollenStore.rollen)
+/** Rights that can be ticked; the admin-only ones are not offered at all. */
+const waehlbar = computed(() => rollenStore.berechtigungen.filter((b) => !b.nurAdmin))
+const nurAdmin = computed(() => rollenStore.berechtigungen.filter((b) => b.nurAdmin))
 
 function istAdminRolle(id: string): boolean {
   return id === 'admin'
 }
 
-/** `user` is part of every role stack: it can neither be deleted nor switched off. */
-function istBasisRolle(id: string): boolean {
+/** `user` is the fallback for everyone: it can neither be deleted nor switched off. */
+function istBasisRolle(id: string | null): boolean {
   return id === 'user'
+}
+
+/** Internal key from the display name: "Büro & Lager" → "buero-lager". */
+function schluesselAus(anzeigename: string): string {
+  const basis = anzeigename
+    .toLowerCase()
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/ß/g, 'ss')
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+  return basis || 'rolle'
+}
+
+async function ladeDaten(): Promise<void> {
+  laden.value = true
+  try {
+    await rollenStore.laden()
+  } finally {
+    laden.value = false
+  }
+}
+
+function neueRolle(): void {
+  meldung.value = ''
+  fehler.value = ''
+  formularFuer.value = ''
+  name.value = ''
+  beschreibung.value = ''
+  aktiv.value = true
+  rechte.value = waehlbar.value.filter((b) => b.immer).map((b) => b.id)
+}
+
+function bearbeiten(r: RolleDto): void {
+  meldung.value = ''
+  fehler.value = ''
+  formularFuer.value = r.id
+  name.value = r.titel
+  beschreibung.value = r.beschreibung
+  aktiv.value = r.aktiv !== false
+  rechte.value = [...r.berechtigungen]
+}
+
+async function speichern(): Promise<void> {
+  const id = formularFuer.value
+  if (id === null) return
+  const anzeigename = name.value.trim()
+  if (!anzeigename) {
+    fehler.value = 'Bitte einen Namen eingeben.'
+    return
+  }
+  speichernLaufend.value = true
+  fehler.value = ''
+  try {
+    if (id === '') {
+      await apiFetch('/api/rollen', {
+        method: 'POST',
+        body: {
+          id: schluesselAus(anzeigename),
+          name: anzeigename,
+          beschreibung: beschreibung.value.trim(),
+          berechtigungen: rechte.value,
+        },
+      })
+    } else {
+      await apiFetch(`/api/rollen/${id}`, {
+        method: 'PATCH',
+        body: {
+          name: anzeigename,
+          beschreibung: beschreibung.value.trim(),
+          ...(istBasisRolle(id) ? {} : { aktiv: aktiv.value }),
+        },
+      })
+      await apiFetch(`/api/rollen/${id}/berechtigungen`, {
+        method: 'PATCH',
+        body: { berechtigungen: rechte.value },
+      })
+    }
+    formularFuer.value = null
+    meldung.value = `Rolle „${anzeigename}“ gespeichert.`
+    await ladeDaten()
+  } catch (e) {
+    fehler.value = e instanceof Error ? e.message : 'Rolle konnte nicht gespeichert werden.'
+  } finally {
+    speichernLaufend.value = false
+  }
+}
+
+async function loeschen(r: RolleDto): Promise<void> {
+  if (!confirm(`Rolle „${r.titel}“ wirklich löschen?`)) return
+  meldung.value = ''
+  fehler.value = ''
+  try {
+    await apiFetch(`/api/rollen/${r.id}`, { method: 'DELETE' })
+    meldung.value = `Rolle „${r.titel}“ gelöscht.`
+    await ladeDaten()
+  } catch (e) {
+    fehler.value = e instanceof Error ? e.message : 'Rolle konnte nicht gelöscht werden.'
+  }
 }
 
 onMounted(ladeDaten)
@@ -184,195 +145,148 @@ onMounted(ladeDaten)
   <section class="view">
     <header class="view-head">
       <h1>Rollen &amp; Berechtigungen</h1>
+      <button v-if="formularFuer === null" type="button" class="primary" @click="neueRolle">
+        Neue Rolle
+      </button>
     </header>
 
-    <div v-if="fehler" class="fehler" role="alert">{{ fehler }}</div>
-    <div v-if="meldung" class="meldung">{{ meldung }}</div>
+    <p class="hint">
+      Rollen vergibst du unter
+      <RouterLink to="/einstellungen/user">Benutzer-Verwaltung</RouterLink>. Hat jemand mehrere
+      Rollen, werden die Rechte addiert.
+    </p>
 
-    <div v-if="laden" class="lade">Lade&#8230;</div>
+    <p v-if="fehler" class="fehler" role="alert">{{ fehler }}</p>
+    <p v-if="meldung" class="meldung" role="status">{{ meldung }}</p>
 
-    <div v-else>
-      <h2>Rollen</h2>
-      <table v-if="rollen.length > 0" class="data">
-        <thead>
-          <tr>
-            <th>ID</th>
-            <th>Name</th>
-            <th>Beschreibung</th>
-            <th>Berechtigungen</th>
-            <th>Aktiv</th>
-            <th>Aktionen</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="r in rollen" :key="r.id">
-            <td>{{ r.id }}</td>
-            <td>{{ r.titel }}</td>
-            <td>{{ r.beschreibung }}</td>
-            <td>
-              <span v-for="b in r.berechtigungen" :key="b" class="badge perm">{{ b }}</span>
-            </td>
-            <td>
-              <span :class="r.aktiv ? 'badge success' : 'badge danger'">
-                {{ r.aktiv ? 'aktiv' : 'inaktiv' }}
-              </span>
-            </td>
-            <td class="actions-cell">
-              <button v-if="!istAdminRolle(r.id)" type="button" @click="bearbeitenOeffnen(r)">
-                Bearbeiten
-              </button>
-              <button
-                v-if="!istAdminRolle(r.id) && !istBasisRolle(r.id)"
-                type="button"
-                class="danger"
-                @click="rolleLoeschen(r.id)"
-              >
-                Loeschen
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div v-else class="empty-state">Noch keine Rollen angelegt.</div>
-
-      <h2>Berechtigungen pro Rolle aendern</h2>
-      <div v-if="rollen.length > 0" class="berechtigungs-matrix">
-        <div v-for="r in rollen" :key="r.id" class="rolle-karte">
-          <h3>{{ r.titel }} <span v-if="istAdminRolle(r.id)" class="badge">admin</span></h3>
-          <p>{{ r.beschreibung }}</p>
-          <div class="checkbox-gruppe">
-            <label v-for="b in alleBerechtigungen" :key="b.id" class="checkbox-label">
+    <div v-if="formularFuer !== null" class="card">
+      <h2>{{ formularFuer === '' ? 'Neue Rolle' : `Rolle bearbeiten: ${name}` }}</h2>
+      <form class="form" :aria-busy="speichernLaufend || undefined" @submit.prevent="speichern">
+        <label>
+          <span>Name</span>
+          <input v-model="name" type="text" maxlength="100" required />
+        </label>
+        <label>
+          <span>Beschreibung</span>
+          <input v-model="beschreibung" type="text" maxlength="500" />
+        </label>
+        <label
+          v-if="formularFuer !== '' && !istBasisRolle(formularFuer)"
+          class="recht-option recht-aktiv"
+        >
+          <input v-model="aktiv" type="checkbox" />
+          <span>Rolle ist aktiv</span>
+        </label>
+        <fieldset class="rechte">
+          <legend>Berechtigungen</legend>
+          <div class="rechte-liste">
+            <label v-for="b in waehlbar" :key="b.id" class="recht-option">
               <input
+                v-if="b.immer"
                 type="checkbox"
-                :checked="r.berechtigungen.includes(b.id)"
-                :disabled="istAdminRolle(r.id)"
-                @change="toggleBerechtigung(r.berechtigungen, b.id)"
+                checked
+                disabled
+                title="Hat jeder Benutzer automatisch"
               />
-              {{ b.titel }}
+              <input v-else v-model="rechte" type="checkbox" :value="b.id" />
+              <span>
+                {{ b.titel }}
+                <small>{{ b.beschreibung }}</small>
+              </span>
             </label>
           </div>
-          <button
-            v-if="!istAdminRolle(r.id)"
-            type="button"
-            :disabled="laden"
-            @click="berechtigungenSpeichern(r.id)"
-          >
-            Speichern
+          <p v-if="nurAdmin.length > 0" class="hint">
+            Nur mit der Rolle Admin: {{ nurAdmin.map((b) => b.titel).join(', ') }}.
+          </p>
+        </fieldset>
+        <div class="form-actions">
+          <button type="button" :disabled="speichernLaufend" @click="formularFuer = null">
+            Abbrechen
+          </button>
+          <button type="submit" class="primary" :disabled="speichernLaufend">
+            {{ speichernLaufend ? 'Speichere …' : 'Speichern' }}
           </button>
         </div>
-      </div>
+      </form>
+    </div>
 
-      <h2>Neue Rolle anlegen</h2>
-      <div v-if="!formularOffen" class="aktion">
-        <button type="button" class="primary" @click="formularOffen = true">
-          Rolle hinzufuegen
-        </button>
-      </div>
-
-      <div v-if="formularOffen" class="card">
-        <form class="form" @submit.prevent="rolleAnlegen">
-          <label>
-            <span>ID (interner Schl&#252;ssel)</span>
-            <input v-model="neueId" type="text" placeholder="z. B. lagerist" />
-          </label>
-          <label>
-            <span>Anzeigename</span>
-            <input v-model="neueName" type="text" />
-          </label>
-          <label>
-            <span>Beschreibung</span>
-            <input v-model="neueBeschreibung" type="text" />
-          </label>
-          <fieldset class="berechtigung-fieldset">
-            <legend>Berechtigungen</legend>
-            <div class="checkbox-gruppe">
-              <label v-for="b in alleBerechtigungen" :key="b.id" class="checkbox-label">
-                <input
-                  type="checkbox"
-                  :model-value="neueBerechtigungen"
-                  @change="toggleBerechtigung(neueBerechtigungen, b.id)"
-                />
-                {{ b.titel }}
-              </label>
-            </div>
-          </fieldset>
-          <div class="form-actions">
-            <button type="button" @click="formularOffen = false">Abbrechen</button>
-            <button type="submit" class="primary" :disabled="laden">Anlegen</button>
-          </div>
-        </form>
-      </div>
-
-      <div v-if="bearbeiteteRolle" class="card">
-        <h3>Rollen bearbeiten: {{ bearbeiteName }}</h3>
-        <form class="form" @submit.prevent="bearbeitenSpeichern">
-          <label>
-            <span>Anzeigename</span>
-            <input v-model="bearbeiteName" type="text" />
-          </label>
-          <label>
-            <span>Beschreibung</span>
-            <input v-model="bearbeiteBeschreibung" type="text" />
-          </label>
-          <label v-if="!istBasisRolle(bearbeiteteRolle)">
-            <span>Aktiv</span>
-            <input v-model="bearbeiteAktiv" type="checkbox" />
-          </label>
-          <div class="form-actions">
-            <button type="button" @click="bearbeiteteRolle = null">Abbrechen</button>
-            <button type="submit" class="primary" :disabled="bearbeitenLaden">Speichern</button>
-          </div>
-        </form>
-      </div>
+    <p v-if="laden && rollen.length === 0" class="hint">Lade …</p>
+    <div v-else class="rollen-liste">
+      <article v-for="r in rollen" :key="r.id" class="card rolle-karte">
+        <h2>
+          {{ r.titel }}
+          <span v-if="r.aktiv === false" class="badge danger">inaktiv</span>
+        </h2>
+        <p class="hint">{{ r.beschreibung }}</p>
+        <p v-if="istAdminRolle(r.id)">Hat immer alle Rechte und kann nicht geändert werden.</p>
+        <ul v-else>
+          <li v-for="b in r.berechtigungen" :key="b">{{ rollenStore.berechtigungTitel(b) }}</li>
+        </ul>
+        <div v-if="!istAdminRolle(r.id)" class="rolle-aktionen">
+          <button type="button" @click="bearbeiten(r)">Bearbeiten</button>
+          <button v-if="!istBasisRolle(r.id)" type="button" class="danger" @click="loeschen(r)">
+            Löschen
+          </button>
+        </div>
+      </article>
     </div>
   </section>
 </template>
 
 <style scoped>
-.perm {
-  font-size: 0.85rem;
-  margin: 0.1rem;
-}
-.checkbox-gruppe {
-  display: flex;
-  flex-wrap: wrap;
+.rollen-liste {
+  display: grid;
   gap: 1rem;
-  margin: 0.5rem 0;
-}
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  cursor: pointer;
-}
-.checkbox-label input {
-  width: auto;
-}
-.berechtigungs-matrix {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
 }
 .rolle-karte {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 1rem;
-  width: min(300px, 100%);
-  background: var(--bg-card);
+  display: flex;
+  flex-direction: column;
+  margin: 0;
 }
-.rolle-karte h3 {
-  margin: 0 0 0.5rem;
+.rolle-karte h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.1rem;
 }
-.berechtigung-fieldset {
+.rolle-karte ul {
+  margin: 0.5rem 0 1rem;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
+.rolle-aktionen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+.rechte {
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 1rem;
-  margin: 1rem 0;
+  padding: 0.75rem 1rem 1rem;
+  min-width: 0;
 }
-.berechtigung-fieldset legend {
-  padding: 0 0.5rem;
+.rechte legend {
+  padding: 0 0.35rem;
   font-size: 0.9rem;
+  color: var(--text-muted);
+}
+.rechte-liste {
+  display: grid;
+  gap: 0.6rem 1.25rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+}
+.recht-option {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.recht-option input {
+  width: auto;
+  margin-top: 0.2rem;
+}
+.recht-option small {
+  display: block;
   color: var(--text-muted);
 }
 .meldung {
@@ -380,6 +294,5 @@ onMounted(ladeDaten)
   color: var(--success-text);
   padding: 0.75rem 1rem;
   border-radius: 6px;
-  margin-bottom: 1rem;
 }
 </style>

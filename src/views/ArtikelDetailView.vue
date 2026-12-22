@@ -406,10 +406,18 @@ onMounted(() => {
       </h1>
       <div class="header-actions">
         <template v-if="!bearbeitet">
-          <RouterLink :to="`/buchung/neu?artikelId=${artikel.id}`" class="btn primary">
+          <RouterLink
+            v-if="auth.hat('buchung.erstellen')"
+            :to="`/buchung/neu?artikelId=${artikel.id}`"
+            class="btn primary"
+          >
             {{ t('view.artikel.detail.buchen') }}
           </RouterLink>
-          <RouterLink :to="`/etiketten?artikelId=${artikel.id}`" class="btn">
+          <RouterLink
+            v-if="auth.hat('etikett.drucken')"
+            :to="`/etiketten?artikelId=${artikel.id}`"
+            class="btn"
+          >
             {{ t('view.artikel.detail.etikettDrucken') }}
           </RouterLink>
           <a

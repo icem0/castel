@@ -10,7 +10,7 @@ import {
   generiereEinmalpasswort,
   pruefPasswortSteaengkeit,
 } from '../auth/policy'
-import { ROLLEN, type Rolle } from '../domain/rollen'
+import type { Rolle } from '../domain/rollen'
 
 const auth = useAuthStore()
 const userStore = useUserStore()
@@ -20,7 +20,7 @@ const formularOffen = ref(false)
 const anzeigename = ref('')
 const email = ref('')
 const passwort = ref('')
-/** Rollen des neuen Users. 'user' ist die Basis und immer dabei. */
+/** Rollen des neuen Users. */
 const neueRollen = ref<Rolle[]>(['user'])
 const fehler = ref('')
 const laufend = ref(false)
@@ -30,8 +30,17 @@ const resetAnzeige = ref<ResetAnzeige | null>(null)
 const kopiert = ref(false)
 let kopiertTimer: ReturnType<typeof setTimeout> | null = null
 
-/** Rollen, die zusaetzlich zu 'user' vergeben werden koennen. */
-const wahlRollen = computed(() => ROLLEN.filter((r) => r !== 'user'))
+/**
+ * Roles offered for selection: all active ones, admin last. A deactivated
+ * role the edited user still holds stays visible so it can be removed.
+ */
+function wahlRollen(gehalten: readonly Rolle[]): Rolle[] {
+  const ids = rollenStore.rollen
+    .filter((r) => r.aktiv !== false || gehalten.includes(r.id))
+    .map((r) => r.id)
+  return [...ids.filter((id) => id !== 'admin'), ...ids.filter((id) => id === 'admin')]
+}
+const aktiveRollen = computed(() => rollenStore.rollen.filter((r) => r.aktiv !== false))
 
 /** Rollen-Editor fuer einen bestehenden User. */
 const rollenUserId = ref<string | null>(null)
@@ -59,9 +68,8 @@ function toggleRolle(auswahl: Rolle[], rolle: Rolle): Rolle[] {
   if (rolle === 'admin') {
     return auswahl.includes('admin') ? ['user'] : ['admin']
   }
-  const ohneLagerist = auswahl.filter((r) => r !== 'lagerist' && r !== 'admin')
-  if (auswahl.includes('lagerist')) return ohneLagerist
-  return [...ohneLagerist, 'lagerist']
+  const ohne = auswahl.filter((r) => r !== rolle && r !== 'admin')
+  return auswahl.includes(rolle) ? ohne : [...ohne, rolle]
 }
 
 async function anlegen(): Promise<void> {
@@ -157,7 +165,7 @@ function rollenEditorOeffnen(id: string): void {
 
 async function rollenSpeichern(): Promise<void> {
   const id = rollenUserId.value
-  if (!id) return
+  if (!id || rollenAuswahl.value.length === 0) return
   const u = userStore.users.find((x) => x.id === id)
   if (!u) return
   const vorher = rollenVon(u)
@@ -252,15 +260,18 @@ function formatDatum(iso: string | null): string {
     <div class="card rollen-legend">
       <h2>Rollen und Berechtigungen</h2>
       <p class="hint">
-        Die Rechte sind stapelbar: ein Benutzer kann mehrere Rollen haben. <b>Admin</b> hat alle
-        Rechte und braucht keine weiteren Rollen.
+        Ein Benutzer kann mehrere Rollen haben, die Rechte werden addiert. <b>Admin</b> hat alle
+        Rechte und braucht keine weiteren Rollen. Soll jemand weniger dürfen als <b>User</b>, gib
+        nur die kleinere Rolle, zum Beispiel <b>Nur lesen</b>.
       </p>
       <div class="rollen-legend-liste">
-        <div v-for="r in rollenStore.rollen" :key="r.id" class="rollen-legend-eintrag">
+        <div v-for="r in aktiveRollen" :key="r.id" class="rollen-legend-eintrag">
           <h3>{{ rollenStore.titel(r.id) }}</h3>
           <p class="rollen-legend-beschreibung">{{ rollenStore.beschreibung(r.id) }}</p>
           <ul>
-            <li v-for="recht in rollenStore.rechte(r.id)" :key="recht">{{ recht }}</li>
+            <li v-for="recht in rollenStore.rechte(r.id)" :key="recht">
+              {{ rollenStore.berechtigungTitel(recht) }}
+            </li>
           </ul>
         </div>
       </div>
@@ -288,12 +299,8 @@ function formatDatum(iso: string | null): string {
         </label>
         <fieldset class="rollen-wahl">
           <legend>Rollen</legend>
-          <label class="rollen-option">
-            <input type="checkbox" checked disabled />
-            <span>User (Basis)</span>
-          </label>
           <label
-            v-for="r in wahlRollen"
+            v-for="r in wahlRollen(neueRollen)"
             :key="r"
             class="rollen-option"
             :title="rollenStore.beschreibung(r)"
@@ -309,7 +316,7 @@ function formatDatum(iso: string | null): string {
         </fieldset>
         <p v-if="fehler" class="fehler" role="alert">{{ fehler }}</p>
         <div class="form-actions">
-          <button type="submit" class="primary" :disabled="laufend">
+          <button type="submit" class="primary" :disabled="laufend || neueRollen.length === 0">
             {{ laufend ? 'Lege an …' : 'Anlegen' }}
           </button>
         </div>
@@ -406,17 +413,13 @@ function formatDatum(iso: string | null): string {
       <div class="reset-dialog-card">
         <h2>Rollen ändern</h2>
         <p class="reset-hint">
-          Rechte sind stapelbar — mehrere Rollen sind moeglich. Admin hat alle Rechte und schliesst
+          Mehrere Rollen sind möglich, die Rechte werden addiert. Admin hat alle Rechte und schließt
           die anderen Rollen aus.
         </p>
         <fieldset class="rollen-wahl">
           <legend>Rollen</legend>
-          <label class="rollen-option">
-            <input type="checkbox" checked disabled />
-            <span>User (Basis)</span>
-          </label>
           <label
-            v-for="r in wahlRollen"
+            v-for="r in wahlRollen(rollenAuswahl)"
             :key="r"
             class="rollen-option"
             :title="rollenStore.beschreibung(r)"
@@ -432,7 +435,12 @@ function formatDatum(iso: string | null): string {
         </fieldset>
         <div class="reset-actions">
           <button type="button" class="text-btn" @click="rollenUserId = null">Abbrechen</button>
-          <button type="button" class="primary" :disabled="rollenLaufend" @click="rollenSpeichern">
+          <button
+            type="button"
+            class="primary"
+            :disabled="rollenLaufend || rollenAuswahl.length === 0"
+            @click="rollenSpeichern"
+          >
             {{ rollenLaufend ? 'Speichere …' : 'Speichern' }}
           </button>
         </div>

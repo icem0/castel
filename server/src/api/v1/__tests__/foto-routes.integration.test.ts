@@ -90,8 +90,13 @@ describe.skipIf(!HAT_DB)('Foto-Upload (Integration)', () => {
       instance.decorateRequest('authUser', null)
       instance.decorate('requireAuth', async () => {})
       instance.decorate('requireAdmin', async () => {})
+      instance.decorate('requirePermission', () => async () => {})
       instance.addHook('onRequest', async (req) => {
-        ;(req as { authUser?: unknown }).authUser = { sub: testUserId, rolle: 'admin' }
+        ;(req as { authUser?: unknown }).authUser = {
+          sub: testUserId,
+          rolle: 'admin',
+          berechtigungen: ['buchung.erstellen', 'artikel.loeschen'],
+        }
       })
       await fotoRoutes(instance)
     })

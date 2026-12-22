@@ -16,6 +16,9 @@ import ProjektakkuForm from './ProjektakkuForm.vue'
 const { t } = useI18n()
 const store = useAkkutauschStore()
 const auth = useAuthStore()
+const darfAnlegen = computed(
+  () => auth.hat('buchung.erstellen') || auth.hat('akkutausch.verwalten'),
+)
 const settings = useSettingsStore()
 
 const locale = computed(() => settings.settings.sprache)
@@ -63,7 +66,7 @@ async function loeschen(p: Projektakku): Promise<void> {
 
 <template>
   <div class="projekt-tab">
-    <div v-if="!formOffen" class="card">
+    <div v-if="!formOffen && darfAnlegen" class="card">
       <button type="button" class="primary" @click="neuerProjektakku">
         {{ t('view.akkutausch.neuerProjektakku') }}
       </button>

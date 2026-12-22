@@ -22,6 +22,7 @@ import {
   normalisiereScopes,
   type ApiKeyScope,
 } from './api-keys.js'
+import { protokolliere } from '../domain/audit.js'
 import { NotFoundError } from '../domain/errors.js'
 import { istAdmin, normalisiereRollen } from '../domain/rollen.js'
 
@@ -153,6 +154,14 @@ export async function apiKeyRoutes(app: FastifyInstance): Promise<void> {
       })
     }
 
+    await protokolliere({
+      aktion: 'api_key.angelegt',
+      entitaet: 'api_key',
+      entitaetId: id,
+      benutzerId: user.sub,
+      daten: { prefix: generated.prefix, scopes },
+    })
+
     return reply.code(201).send({
       key: generated.plaintext,
       ...dto(row!),
@@ -177,6 +186,12 @@ export async function apiKeyRoutes(app: FastifyInstance): Promise<void> {
         .update(apiKeys)
         .set({ revokedAt: new Date() })
         .where(eq(apiKeys.id, req.params.id))
+      await protokolliere({
+        aktion: 'api_key.widerrufen',
+        entitaet: 'api_key',
+        entitaetId: req.params.id,
+        benutzerId: req.authUser?.sub,
+      })
       return reply.code(204).send()
     },
   )
@@ -223,6 +238,12 @@ export async function apiKeyRoutes(app: FastifyInstance): Promise<void> {
         .update(apiKeys)
         .set({ revokedAt: new Date() })
         .where(eq(apiKeys.id, req.params.id))
+      await protokolliere({
+        aktion: 'api_key.widerrufen',
+        entitaet: 'api_key',
+        entitaetId: req.params.id,
+        benutzerId: req.authUser?.sub,
+      })
       return reply.code(204).send()
     },
   )

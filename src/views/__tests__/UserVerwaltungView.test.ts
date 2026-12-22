@@ -28,7 +28,7 @@ const userStoreMock = vi.hoisted(() => ({
     email: string
     anzeigename?: string
     rolle: 'admin' | 'user'
-    rollen: Array<'user' | 'lagerist' | 'admin'>
+    rollen: string[]
     aktiv: boolean
     erstelltAm: string
     letzterLoginAm: string | null
@@ -50,12 +50,15 @@ const rollenStoreMock = vi.hoisted(() => ({
       rechte: ['Artikel pflegen'],
       berechtigungen: [],
     },
+    { id: 'packer', titel: 'Packer', beschreibung: '', rechte: [], berechtigungen: [] },
+    { id: 'alt', titel: 'Alt', beschreibung: '', rechte: [], berechtigungen: [], aktiv: false },
     { id: 'admin', titel: 'Admin', beschreibung: 'Alles', rechte: ['Alles'], berechtigungen: [] },
   ],
   geladen: true,
   laden: vi.fn(),
   titel: (id: string) =>
-    userStoreMock ? (id === 'user' ? 'User' : id === 'lagerist' ? 'Lagerist' : 'Admin') : id,
+    ({ user: 'User', lagerist: 'Lagerist', packer: 'Packer', alt: 'Alt', admin: 'Admin' })[id] ??
+    id,
   beschreibung: (id: string) => `Beschreibung ${id}`,
   rechte: (id: string) => [`Recht ${id}`],
   berechtigungTitel: (id: string) => id,
@@ -151,7 +154,7 @@ describe('UserVerwaltungView — Rollen', () => {
     // Checkboxen der Rollenwahl: erst Lagerist, dann Admin.
     const checkboxen = wrapper.findAll('input[type="checkbox"]')
     await checkboxen[1]?.setValue(true) // Lagerist
-    await checkboxen[2]?.setValue(true) // Admin
+    await checkboxen[3]?.setValue(true) // Admin
     await flushPromises()
 
     await wrapper.get('form').trigger('submit.prevent')
@@ -178,5 +181,26 @@ describe('UserVerwaltungView — Rollen', () => {
     await flushPromises()
 
     expect(aendern).toHaveBeenCalledWith('u2', ['user', 'lagerist'])
+  })
+
+  it('vergibt eine selbst angelegte Rolle auch ohne User, deaktivierte fehlen', async () => {
+    const { wrapper, pinia } = await setupView()
+    const auth = useAuthStore(pinia)
+    const aendern = vi.spyOn(auth, 'aendereRollen').mockResolvedValue(undefined)
+    const knoepfe = wrapper.findAll('button').filter((b) => b.text().trim() === 'Rollen')
+    await knoepfe[1]?.trigger('click')
+
+    const option = (titel: string) =>
+      wrapper.findAll('.rollen-option').find((l) => l.text().trim() === titel)
+    expect(option('Alt')).toBeUndefined()
+    await option('Packer')!.get('input').setValue(true)
+    await option('User')!.get('input').setValue(false)
+    await option('Lagerist')!.get('input').setValue(false)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === 'Speichern')
+      ?.trigger('click')
+    await flushPromises()
+    expect(aendern).toHaveBeenCalledWith('u2', ['packer'])
   })
 })

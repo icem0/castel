@@ -35,6 +35,11 @@ export async function fotoRoutes(app: FastifyInstance): Promise<void> {
     '/api/fotos/upload/:artikelId',
     { preHandler: app.requireAuth },
     async (req, reply) => {
+      // Whoever works with the stock may add photos; read-only roles may not.
+      const rechte = req.authUser?.berechtigungen ?? []
+      if (!rechte.includes('buchung.erstellen') && !rechte.includes('artikel.schreiben')) {
+        return reply.code(403).send({ code: 'FORBIDDEN', message: 'Keine Berechtigung für Fotos' })
+      }
       const file = await req.file()
       if (!file) {
         return reply.code(400).send({ code: 'NO_FILE', message: 'kein Bild hochgeladen' })
@@ -76,7 +81,7 @@ export async function fotoRoutes(app: FastifyInstance): Promise<void> {
   // ---------- DELETE /api/fotos/:id ----------
   app.delete<{ Params: { id: string } }>(
     '/api/fotos/:id',
-    { preHandler: app.requireAdmin }, // nur Admin
+    { preHandler: app.requirePermission('artikel.loeschen') },
     async (req, reply) => {
       const geloescht = await loescheFoto(req.params.id, req.authUser?.sub ?? 'unknown')
       if (!geloescht) return reply.code(404).send({ code: 'NOT_FOUND' })

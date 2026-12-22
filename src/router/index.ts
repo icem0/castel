@@ -93,12 +93,19 @@ const routes: RouteRecordRaw[] = [
     props: true,
   },
   { path: '/buchungen', name: 'buchungen', component: BuchungListView },
-  { path: '/buchung/neu', name: 'buchung-neu', component: BuchungFormView },
+  {
+    path: '/buchung/neu',
+    name: 'buchung-neu',
+    component: BuchungFormView,
+    meta: { requiresPermission: ['buchung.erstellen'] },
+  },
   {
     path: '/kommission/:buchungId',
     name: 'kommission',
     component: KommissionView,
     props: true,
+    // Rebooking to another project is a storno plus a new booking.
+    meta: { requiresPermission: ['buchung.erstellen', 'buchung.storno'] },
   },
   {
     // Standorte anlegen/umbenennen: das darf der Lagerist (Lager-Sache),
@@ -185,6 +192,7 @@ const routes: RouteRecordRaw[] = [
     path: '/einstellungen/artikel-kataloge',
     name: 'einstellungen-artikel-kataloge',
     component: ArtikelKatalogeView,
+    meta: { requiresPermission: ['katalog.lesen'] },
   },
   {
     // The alarm log is tracking, not configuration: every role may follow
@@ -258,6 +266,7 @@ const routes: RouteRecordRaw[] = [
     path: '/etiketten',
     name: 'etiketten',
     component: BarcodeErzeugenView,
+    meta: { requiresPermission: ['etikett.drucken'] },
   },
   { path: '/akkutausch', name: 'akkutausch', component: AkkutauschView },
   { path: '/:pathMatch(.*)*', redirect: '/' },
@@ -321,7 +330,8 @@ router.beforeEach((to) => {
     sollMobilenScannerStarten({
       angemeldet: auth.istAngemeldet,
       bereitsGestartet: scannerStartErledigt,
-      mobil: istMobilLayout(),
+      // The scanner start is made for booking; read-only users keep the dashboard.
+      mobil: istMobilLayout() && auth.hat('buchung.erstellen'),
       routeName: to.name,
     })
   ) {

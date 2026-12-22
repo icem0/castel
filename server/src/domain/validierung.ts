@@ -408,6 +408,9 @@ export const loginSchema = z.object({
   geraetMerken: z.boolean().optional(),
 })
 
+/** Role ids; whether they exist and are active is checked in the handler. */
+const rollenStackSchema = z.array(z.string().min(1).max(64)).min(1).max(20)
+
 export const createUserSchema = z.object({
   email: z.string().email(),
   // Shared length window (`passwortLengthSchema`) plus the
@@ -415,9 +418,8 @@ export const createUserSchema = z.object({
   // stays cheap (rejects without a table lookup), the handler adds the
   // blocklist and the own-email rule.
   password: passwortLengthSchema,
-  // Rollen-Stack (neu): z.B. ['user', 'lagerist']. 'user' ist die Basis und
-  // wird serverseitig immer ergaenzt, 'admin' ist exklusiv.
-  rollen: z.array(z.enum(['user', 'lagerist', 'admin'])).min(1).optional(),
+  // Rollen-Stack: z.B. ['user', 'lagerist']. 'admin' ist exklusiv.
+  rollen: rollenStackSchema.optional(),
   // Legacy-Einzelrolle — wird in `rollen` uebersetzt, falls `rollen` fehlt.
   rolle: z.enum(['admin', 'user']).optional(),
   // Optional: ohne Anzeigename wird der lokale Teil der E-Mail verwendet,
@@ -426,7 +428,7 @@ export const createUserSchema = z.object({
 })
 
 export const patchUserSchema = z.object({
-  rollen: z.array(z.enum(['user', 'lagerist', 'admin'])).min(1).optional(),
+  rollen: rollenStackSchema.optional(),
   rolle: z.enum(['admin', 'user']).optional(),
   aktiv: z.boolean().optional(),
   password: passwortLengthSchema.optional(),

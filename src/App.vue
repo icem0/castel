@@ -16,6 +16,7 @@ import { useBuchungStore } from './stores/buchung'
 import { useProjektStore } from './stores/projekt'
 import { useAuditStore } from './stores/audit'
 import { useAuthStore } from './stores/auth'
+import { useRollenStore } from './stores/rollen'
 import { useSyncStore } from './stores/sync'
 import { useToastStore } from './stores/toast'
 import { getDb } from './db/database'
@@ -65,14 +66,17 @@ const buchung = useBuchungStore()
 const projekt = useProjektStore()
 const audit = useAuditStore()
 const auth = useAuthStore()
+const rollenStore = useRollenStore()
 
 // Keyboard-wedge scanner on every page: a known code opens the booking
-// form of the item, an unknown one the scan view's "not found" dialog.
+// form of the item (or its page, without the right to book), an unknown one the scan view's "not found" dialog.
 useScannerWedge(
   (code) => {
     scanFeedback('scan')
     const treffer = findeArtikelZuCode(artikel.artikel, code)
-    if (treffer) {
+    if (treffer && !auth.hat('buchung.erstellen')) {
+      void router.push(`/artikel/${treffer.id}`)
+    } else if (treffer) {
       void router.push({ name: 'buchung-neu', query: { artikelId: treffer.id, from: 'scan' } })
     } else {
       void router.push({ name: 'scan', query: { code } })
@@ -98,7 +102,7 @@ function onOffline(): void {
 // not discard what the user was typing.
 function onForeground(): void {
   if (document.visibilityState !== 'visible') return
-  if (!auth.istAngemeldet || !istMobilLayout()) return
+  if (!auth.istAngemeldet || !istMobilLayout() || !auth.hat('buchung.erstellen')) return
   if (route.meta.public === true) return
   if (route.name === 'scan') return
   if (
@@ -635,7 +639,7 @@ watch(
         </RouterLink>
         <div v-if="auth.session" class="user-chip" :title="`Angemeldet als ${auth.session.email}`">
           <span class="user-role">{{
-            auth.rollen.length > 0 ? auth.rollen.join(' + ') : 'user'
+            auth.rollen.map((r) => rollenStore.titel(r)).join(' + ')
           }}</span>
           <span class="user-email">{{ auth.session.email }}</span>
           <button

@@ -209,7 +209,9 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
         >
           {{ t('view.artikel.nachweisDrucken') }}
         </button>
-        <RouterLink to="/etiketten" class="btn">{{ t('view.barcode.h1') }}</RouterLink>
+        <RouterLink v-if="auth.hat('etikett.drucken')" to="/etiketten" class="btn">{{
+          t('view.barcode.h1')
+        }}</RouterLink>
         <RouterLink v-if="auth.hat('artikel.schreiben')" to="/artikel/neu" class="btn primary">{{
           t('view.artikel.neu')
         }}</RouterLink>
@@ -312,7 +314,11 @@ const statusOptionen: { value: 'alle' | ArtikelStatus; labelKey: string }[] = [
             </button>
           </td>
           <td class="actions-cell">
-            <RouterLink :to="`/buchung/neu?artikelId=${a.id}`" class="btn">
+            <RouterLink
+              v-if="auth.hat('buchung.erstellen')"
+              :to="`/buchung/neu?artikelId=${a.id}`"
+              class="btn"
+            >
               {{ t('view.artikel.detail.buchen') }}
             </RouterLink>
           </td>

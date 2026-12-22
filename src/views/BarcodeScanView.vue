@@ -13,6 +13,7 @@ import { computed, nextTick, ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { BarcodeDuplikatError, useArtikelStore } from '../stores/artikel'
+import { useAuthStore } from '../stores/auth'
 import { useBarcode } from '../composables/useBarcode'
 import ArtikelSucheSelect from '../components/ArtikelSucheSelect.vue'
 import { findeArtikelZuCode } from '../domain/scanner-wedge'
@@ -22,6 +23,7 @@ const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const artikelStore = useArtikelStore()
+const auth = useAuthStore()
 onMounted(() => artikelStore.start())
 
 const videoEl = ref<HTMLVideoElement | null>(null)
@@ -82,7 +84,11 @@ async function codeVerarbeiten(code: string, format: string): Promise<void> {
   // Buchungsmaske.
   const artikel = findeArtikelZuCode(artikelStore.artikel, code)
   if (artikel) {
-    void router.push({ name: 'buchung-neu', query: { artikelId: artikel.id, from: 'scan' } })
+    if (auth.hat('buchung.erstellen')) {
+      void router.push({ name: 'buchung-neu', query: { artikelId: artikel.id, from: 'scan' } })
+    } else {
+      void router.push(`/artikel/${artikel.id}`)
+    }
     return
   }
   // Nicht gefunden — Dialog öffnen. Der User wählt zwischen "neuen Artikel
@@ -128,7 +134,11 @@ async function barcodeZuweisen(): Promise<void> {
   try {
     await artikelStore.aktualisieren(artikelId, { barcode: code })
     dialogOffen.value = false
-    void router.push({ name: 'buchung-neu', query: { artikelId, from: 'scan' } })
+    if (auth.hat('buchung.erstellen')) {
+      void router.push({ name: 'buchung-neu', query: { artikelId, from: 'scan' } })
+    } else {
+      void router.push(`/artikel/${artikelId}`)
+    }
   } catch (e) {
     if (e instanceof BarcodeDuplikatError) {
       zuweisungFehler.value = t('view.artikel.form.barcodeDuplikat', {
@@ -277,6 +287,7 @@ onBeforeUnmount(() => {
     </form>
 
     <button
+      v-if="auth.hat('buchung.erstellen')"
       type="button"
       class="manual-buchen-btn primary"
       @click="router.push({ name: 'buchung-neu', query: { from: 'scan' } })"
@@ -319,11 +330,23 @@ onBeforeUnmount(() => {
 
         <!-- Schritt 1: Wahl -->
         <div v-if="dialogSchritt === 'auswahl'" class="scan-dialog-body">
-          <p class="hint">{{ t('view.scan.dialogHinweis') }}</p>
-          <button type="button" class="primary" @click="neuenArtikelAnlegen">
+          <p v-if="auth.hat('artikel.schreiben')" class="hint">
+            {{ t('view.scan.dialogHinweis') }}
+          </p>
+          <button
+            v-if="auth.hat('artikel.schreiben')"
+            type="button"
+            class="primary"
+            @click="neuenArtikelAnlegen"
+          >
             {{ t('view.scan.neuenArtikelAnlegen') }}
           </button>
-          <button type="button" class="secondary" @click="zurArtikelsuche">
+          <button
+            v-if="auth.hat('artikel.schreiben')"
+            type="button"
+            class="secondary"
+            @click="zurArtikelsuche"
+          >
             {{ t('view.scan.bestehendenArtikelZuordnen') }}
           </button>
           <button type="button" class="ghost" @click="dialogSchliessen">

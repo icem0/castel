@@ -17,6 +17,7 @@ import {
   loescheFoto,
   type FotoListEintrag,
 } from '../../services/fotos'
+import { useAuthStore } from '../../stores/auth'
 import { useSyncStore } from '../../stores/sync'
 
 const props = defineProps<{
@@ -31,6 +32,8 @@ const loeschenId = ref<string | null>(null)
 const fehler = ref<string | null>(null)
 
 const sync = useSyncStore()
+const auth = useAuthStore()
+const darfHochladen = computed(() => auth.hat('buchung.erstellen') || auth.hat('artikel.schreiben'))
 const offline = computed(() => sync.status.status === 'offline')
 
 async function ladeListe(): Promise<void> {
@@ -126,6 +129,7 @@ onBeforeUnmount(() => {
           <img :src="f.url" alt="" />
         </button>
         <button
+          v-if="auth.hat('artikel.loeschen')"
           type="button"
           class="remove-btn"
           aria-label="Entfernen"
@@ -135,7 +139,13 @@ onBeforeUnmount(() => {
           ×
         </button>
       </div>
-      <button type="button" class="add-btn" :disabled="uploadLaden" @click="trigger">
+      <button
+        v-if="darfHochladen"
+        type="button"
+        class="add-btn"
+        :disabled="uploadLaden"
+        @click="trigger"
+      >
         {{ uploadLaden ? 'Lädt …' : '+ Foto' }}
       </button>
     </div>
@@ -149,7 +159,7 @@ onBeforeUnmount(() => {
       @change="onChange"
     />
     <p v-if="fehler" class="fehler">{{ fehler }}</p>
-    <p class="hint">Foto per Kamera oder Datei-Auswahl hinzufügen.</p>
+    <p v-if="darfHochladen" class="hint">Foto per Kamera oder Datei-Auswahl hinzufügen.</p>
 
     <div
       v-if="lightboxUrl !== null"
