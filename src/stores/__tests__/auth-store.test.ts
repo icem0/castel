@@ -20,7 +20,7 @@ vi.mock('../../auth/api', async (importOriginal) => {
 vi.mock('../../services/sync/worker', () => ({ checkDeviceReset: vi.fn() }))
 
 import { useAuthStore } from '../auth'
-import { credLesen } from '../../auth/session'
+import { credLesen, jwtLesen } from '../../auth/session'
 
 function getRandomValuesStub(arr: Uint8Array): Uint8Array {
   for (let i = 0; i < arr.length; i++) arr[i] = (i * 7 + 13) % 256
@@ -103,5 +103,25 @@ describe('anmelden mit Web Crypto', () => {
     await store.anmelden('a@b.de', 'geheim123')
     expect(store.istAngemeldet).toBe(true)
     expect(credLesen('a@b.de')).not.toBeNull()
+  })
+})
+
+describe('Passwort ändern', () => {
+  it('übernimmt das neue Token, das Gerät bleibt angemeldet', async () => {
+    vi.stubGlobal('crypto', { getRandomValues: getRandomValuesStub, subtle: fakeSubtle })
+    const store = useAuthStore()
+    apiFetchMock.mockResolvedValueOnce({
+      ...LOGIN_ANTWORT,
+      user: { ...LOGIN_ANTWORT.user, mustChangePassword: true },
+    })
+    await store.anmelden('a@b.de', 'geheim123')
+    expect(store.mussPasswortAendern).toBe(true)
+
+    const neu = `${jwtToken()}-neu`
+    apiFetchMock.mockResolvedValueOnce({ token: neu })
+    await store.aendereEigenesPasswortMit('', 'neues-geheimnis-1')
+    expect(jwtLesen()).toBe(neu)
+    expect(store.mussPasswortAendern).toBe(false)
+    expect(store.istAngemeldet).toBe(true)
   })
 })

@@ -644,6 +644,8 @@ export interface BewahrterUser {
   letzterLoginAm: Date | null
   mustChangePassword: boolean
   anzeigename: string
+  /** Session version: keeps the JWT of the acting admin valid. */
+  tokenVersion: number
 }
 
 export interface RestoreOptionen {
@@ -854,6 +856,7 @@ export async function stelleUserWiederHer(u: BewahrterUser): Promise<boolean> {
       row.aktiv &&
       row.passwordHash === u.passwordHash &&
       row.mustChangePassword === u.mustChangePassword &&
+      row.tokenVersion === u.tokenVersion &&
       rollenGleich
     ) {
       return false
@@ -866,6 +869,7 @@ export async function stelleUserWiederHer(u: BewahrterUser): Promise<boolean> {
         rollen: u.rollen,
         aktiv: true,
         mustChangePassword: u.mustChangePassword,
+        tokenVersion: u.tokenVersion,
       })
       .where(eq(users.id, u.id))
     return true
@@ -885,6 +889,7 @@ export async function stelleUserWiederHer(u: BewahrterUser): Promise<boolean> {
         rollen: u.rollen,
         aktiv: true,
         mustChangePassword: u.mustChangePassword,
+        tokenVersion: u.tokenVersion,
         anzeigename: u.anzeigename,
       })
       .where(eq(users.id, treffer.id))
@@ -902,6 +907,7 @@ export async function stelleUserWiederHer(u: BewahrterUser): Promise<boolean> {
       erstelltAm: u.erstelltAm,
       letzterLoginAm: u.letzterLoginAm,
       mustChangePassword: u.mustChangePassword,
+      tokenVersion: u.tokenVersion,
       anzeigename: u.anzeigename,
     })
     .onConflictDoNothing()
@@ -928,6 +934,7 @@ export async function leseUserZeile(userId: string): Promise<BewahrterUser | nul
       erstelltAm: u.erstelltAm,
       letzterLoginAm: u.letzterLoginAm ?? null,
       mustChangePassword: u.mustChangePassword,
+      tokenVersion: u.tokenVersion,
       anzeigename: u.anzeigename,
     }
   } catch {

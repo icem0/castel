@@ -213,7 +213,7 @@ export async function resolvePush(
       }
     } else {
       try {
-        const paar = await resolveUmlagerungPaar(db, list, benutzerId)
+        const paar = await resolveUmlagerungPaar(db, list, benutzerId, rollen)
         result.skipped.push(...paar.skipped)
         const skippedIds = new Set(paar.skipped.map((s) => s.id))
         for (const op of list) {

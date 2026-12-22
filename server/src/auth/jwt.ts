@@ -18,6 +18,8 @@ export interface JwtPayload {
    * UI-Gates (offline nutzbar, ohne die Matrix nachzuladen).
    */
   berechtigungen: Permission[]
+  /** `users.token_version` at issue time; missing in older JWTs (= 0). */
+  tv?: number
   iat?: number
   exp?: number
 }

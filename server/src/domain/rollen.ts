@@ -208,9 +208,12 @@ export const BERECHTIGUNG_INFO: Record<Permission, BerechtigungInfo> = {
 /**
  * Lädt die vollständige Rollen-Berechtigungs-Matrix aus der DB.
  * Gibt eine Map von Rolle → RolleMitBerechtigungen zurück.
+ * Deaktivierte Rollen nur mit `auchInaktive` (Verwaltung) — für die
+ * Rechteprüfung zählen sie nie.
  */
 export async function ladeRollenMatrix(
   db: ReturnType<typeof getDb>,
+  optionen: { auchInaktive?: boolean } = {},
 ): Promise<Record<Rolle, RolleMitBerechtigungen>> {
   const rolleRows = await db
     .select({
@@ -221,7 +224,7 @@ export async function ladeRollenMatrix(
       erstelltAm: rollen.erstelltAm,
     })
     .from(rollen)
-    .where(eq(rollen.aktiv, true))
+    .where(optionen.auchInaktive ? undefined : eq(rollen.aktiv, true))
 
   const permRows = await db
     .select({

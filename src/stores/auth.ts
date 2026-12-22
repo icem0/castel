@@ -320,8 +320,9 @@ export const useAuthStore = defineStore('auth', () => {
     if (!session.value) {
       throw new AuthError('auth.unknown', 'nicht angemeldet')
     }
+    let neuesToken: string | null
     try {
-      await aendereEigenesPasswortServer(altesPasswort, neuesPasswort)
+      neuesToken = await aendereEigenesPasswortServer(altesPasswort, neuesPasswort)
     } catch (e) {
       if (e instanceof ApiError) {
         // Server hat geantwortet (4xx/5xx). Die Message stammt vom Server
@@ -339,19 +340,30 @@ export const useAuthStore = defineStore('auth', () => {
         'Server nicht erreichbar. Bitte Internetverbindung prüfen.',
       )
     }
+    // The change invalidates every JWT issued before, including ours.
+    if (neuesToken) {
+      jwtSchreiben(neuesToken)
+      uebernimmToken(neuesToken)
+    }
     // Lokal: mustChangePassword-Flag entfernen, neue Credentials hashen
     if (session.value) {
       sessionSchreiben({ ...session.value, mustChangePassword: false })
       session.value = { ...session.value, mustChangePassword: false }
     }
-    const hashed = await hasheText(neuesPasswort)
-    credSchreiben({
-      email: session.value?.email ?? '',
-      passwordHash: hashed.hash,
-      salt: hashed.salt,
-      iterations: hashed.iterations,
-      cachedAt: new Date().toISOString(),
-    })
+    // Same as at login: the offline cache is optional, the password on the
+    // server is already changed.
+    try {
+      const hashed = await hasheText(neuesPasswort)
+      credSchreiben({
+        email: session.value?.email ?? '',
+        passwordHash: hashed.hash,
+        salt: hashed.salt,
+        iterations: hashed.iterations,
+        cachedAt: new Date().toISOString(),
+      })
+    } catch {
+      // No offline cache in an insecure context.
+    }
   }
 
   // ---------- Admin-Operationen ----------

@@ -49,4 +49,54 @@ test.describe('Sitzung / Gerät merken', () => {
     expect(refresh?.expires).toBe(-1)
     await context.close()
   })
+
+  test('Einmalpasswort: erst eigenes Passwort setzen, dann ist die App nutzbar', async ({
+    browser,
+    request,
+  }) => {
+    const login = await request.post('/api/auth/login', {
+      data: { email: ADMIN.email, password: ADMIN.passwort },
+    })
+    const { token } = (await login.json()) as { token: string }
+    const email = 'neuling@castel-e2e.test'
+    const einmal = 'e2e-regenbogen-71'
+    const angelegt = await request.post('/api/users', {
+      headers: { authorization: `Bearer ${token}` },
+      data: { email, password: einmal, rollen: ['user'] },
+    })
+    expect(angelegt.status(), await angelegt.text()).toBe(201)
+
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    await page.goto('/login')
+    await page.locator('input[name="email"]').fill(email)
+    await page.locator('input[name="password"]').fill(einmal)
+    await page.getByRole('button', { name: 'Anmelden' }).click()
+    await expect(page).toHaveURL(/\/passwort-aendern/)
+    // Any other page leads back to the form.
+    await page.goto('/artikel')
+    await expect(page).toHaveURL(/\/passwort-aendern/)
+
+    const felder = page.locator('input[autocomplete="new-password"]')
+    await felder.nth(0).fill('e2e-wolkenbruch-38')
+    await felder.nth(1).fill('e2e-wolkenbruch-38')
+    await page.getByRole('button', { name: 'Speichern' }).click()
+    await expect(page).not.toHaveURL(/\/passwort-aendern/)
+    // The first sync runs with the new token.
+    await page.goto('/artikel')
+    await expect(page).toHaveURL(/\/artikel/)
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const r = await fetch('/api/sync/status', {
+              headers: { authorization: `Bearer ${localStorage.getItem('castel.auth.jwt')}` },
+            })
+            return r.status
+          }),
+        { timeout: 15_000 },
+      )
+      .toBe(200)
+    await context.close()
+  })
 })

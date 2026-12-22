@@ -172,6 +172,11 @@ function istAdminRolle(id: string): boolean {
   return id === 'admin'
 }
 
+/** `user` is part of every role stack: it can neither be deleted nor switched off. */
+function istBasisRolle(id: string): boolean {
+  return id === 'user'
+}
+
 onMounted(ladeDaten)
 </script>
 
@@ -217,7 +222,7 @@ onMounted(ladeDaten)
                 Bearbeiten
               </button>
               <button
-                v-if="!istAdminRolle(r.id)"
+                v-if="!istAdminRolle(r.id) && !istBasisRolle(r.id)"
                 type="button"
                 class="danger"
                 @click="rolleLoeschen(r.id)"
@@ -310,7 +315,7 @@ onMounted(ladeDaten)
             <span>Beschreibung</span>
             <input v-model="bearbeiteBeschreibung" type="text" />
           </label>
-          <label>
+          <label v-if="!istBasisRolle(bearbeiteteRolle)">
             <span>Aktiv</span>
             <input v-model="bearbeiteAktiv" type="checkbox" />
           </label>

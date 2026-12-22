@@ -276,9 +276,19 @@ watchEffect(() => {
   berechneInventurCountdown()
 })
 
+// An admin reset the password while this device was signed in: /me reports it,
+// the router guard only runs on navigation — so navigate.
+watch(
+  () => auth.mussPasswortAendern,
+  (muss) => {
+    if (muss) void router.push({ name: 'passwort-aendern' })
+  },
+)
+
 // Wenn sich der Login-Status ändert, Stores entsprechend starten/stoppen.
+// While a forced password change is pending the server refuses everything else.
 watchEffect(() => {
-  if (auth.istAngemeldet) {
+  if (auth.istAngemeldet && !auth.mussPasswortAendern) {
     settings.start()
     standort.start()
     artikel.start()

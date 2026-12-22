@@ -40,7 +40,7 @@ export async function rollenRoutes(app: FastifyInstance): Promise<void> {
   // ---------- GET /api/rollen ----------
   app.get('/api/rollen', { preHandler: app.requireAuth }, async (_req, reply) => {
     const db = getDb()
-    const matrix = await ladeRollenMatrix(db)
+    const matrix = await ladeRollenMatrix(db, { auchInaktive: true })
 
     const rollenListe = Object.values(matrix).map((r: RolleMitBerechtigungen) => ({
       id: r.id,
@@ -133,6 +133,15 @@ export async function rollenRoutes(app: FastifyInstance): Promise<void> {
         }
       }
 
+      // `user` is the implicit base role of everyone: switching it off would
+      // silently take the basic rights away from all users.
+      if (id === 'user' && aktiv === false) {
+        return reply.code(403).send({
+          code: 'ROLLE_GESCHUETZT',
+          message: 'Die Rolle User ist die Basis aller Benutzer und bleibt aktiv',
+        })
+      }
+
       const rolle = await db.select().from(rollen).where(eq(rollen.id, id)).limit(1)
       if (rolle.length === 0) {
         return reply.code(404).send({ code: 'ROLLE_NICHT_GEFUNDEN', message: 'Rolle nicht gefunden' })
@@ -164,6 +173,12 @@ export async function rollenRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(403).send({
           code: 'ROLLE_GESCHUETZT',
           message: 'Die Admin-Rolle kann nicht geloescht werden',
+        })
+      }
+      if (id === 'user') {
+        return reply.code(403).send({
+          code: 'ROLLE_GESCHUETZT',
+          message: 'Die Rolle User ist die Basis aller Benutzer und bleibt bestehen',
         })
       }
 

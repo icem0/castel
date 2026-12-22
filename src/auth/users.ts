@@ -124,11 +124,13 @@ export async function setzePasswortServer(id: string, password: string): Promise
 export async function aendereEigenesPasswortServer(
   oldPassword: string,
   newPassword: string,
-): Promise<void> {
-  await apiFetch('/api/auth/change-password', {
+): Promise<string | null> {
+  // Older servers answer 204 without a body.
+  const antwort = await apiFetch<{ token?: string } | undefined>('/api/auth/change-password', {
     method: 'POST',
     body: { oldPassword, newPassword },
   })
+  return antwort?.token ?? null
 }
 
 export async function loescheUserServer(id: string): Promise<void> {

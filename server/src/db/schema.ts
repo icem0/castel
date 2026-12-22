@@ -44,6 +44,8 @@ export const users = pgTable(
     letzterLoginAm: timestamp('letzter_login_am', { withTimezone: true }),
     mustChangePassword: boolean('must_change_password').notNull().default(false),
     anzeigename: text('anzeigename').notNull().default(''),
+    // Copied into every JWT; raising it invalidates all JWTs of the user.
+    tokenVersion: integer('token_version').notNull().default(0),
   },
   (t) => [uniqueIndex('users_email_lower_idx').on(t.email)],
 )

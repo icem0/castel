@@ -4,7 +4,7 @@
 import { desc, eq } from 'drizzle-orm'
 import { akkuBestellungen, akkuNetzteile, akkuProjekte } from '../../db/schema.js'
 import { NichtLetzteBestellungError, ValidationError } from '../../domain/errors.js'
-import { pruefeAkkutauschRolle, type Rolle } from '../../domain/rollen.js'
+import { hatBerechtigung, pruefeAkkutauschRolle, type Rolle } from '../../domain/rollen.js'
 import type { Tx } from './stammdaten.js'
 import { applyLastWriterWins, normalizeStammdatenTimestamps } from './lww.js'
 import type { PushOp } from '../resolver.js'
@@ -19,7 +19,7 @@ import type { PushOp } from '../resolver.js'
  * Gemeinsamer Schreibpfad fuer die Akkutausch-Tabellen.
  *
  * - `create` legt an, ist aber idempotent (existiert die ID schon, gewinnt
- *   Last-Writer-Wins).
+ *   Last-Writer-Wins — aber nur mit Aenderungsrecht `darfAendern`).
  * - `update` nutzt Last-Writer-Wins auf `geaendertAm`.
  * - geloescht wird als Soft-Delete geschrieben (`geloescht = true`), damit
  *   die Loeschung auch auf anderen Geraeten ankommt.
@@ -33,7 +33,17 @@ async function resolveAkkuDatensatz(
   table: typeof akkuNetzteile | typeof akkuProjekte,
   op: { op: 'create' | 'update'; payload: Record<string, unknown> },
   numerischeFelder: readonly string[],
+  darfAendern: boolean,
 ): Promise<void> {
+  if (op.op === 'create' && !darfAendern) {
+    const vorhanden = await tx
+      .select({ id: table.id })
+      .from(table)
+      .where(eq(table.id, op.payload['id'] as string))
+      .limit(1)
+    // Retried create of an existing row: accepted, but changes nothing.
+    if (vorhanden.length > 0) return
+  }
   const payload: Record<string, unknown> = { ...op.payload }
   for (const feld of numerischeFelder) {
     const wert = payload[feld]
@@ -65,6 +75,7 @@ export async function resolveAkkuNetzteil(
     akkuNetzteile,
     { op: op.op, payload: op.payload as Record<string, unknown> },
     ['kapazitaetAh'],
+    true,
   )
 }
 
@@ -83,6 +94,7 @@ export async function resolveAkkuProjekt(
     akkuProjekte,
     { op: op.op, payload: op.payload as Record<string, unknown> },
     ['artAh'],
+    await hatBerechtigung(rollen, 'akkutausch.verwalten'),
   )
 }
 

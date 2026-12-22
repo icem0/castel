@@ -2,13 +2,23 @@
 
 import type { FastifyInstance } from 'fastify'
 import argon2 from 'argon2'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, sql, type SQL } from 'drizzle-orm'
 import { getDb } from '../db/client.js'
-import { refreshTokens, users } from '../db/schema.js'
+import { apiKeys, refreshTokens, users } from '../db/schema.js'
 import { createUserSchema, patchUserSchema } from '../domain/validierung.js'
 import { NotFoundError, ValidationError } from '../domain/errors.js'
-import { legacyRolle, normalisiereRollen, type Rolle } from '../domain/rollen.js'
+import { istAdmin, legacyRolle, normalisiereRollen, type Rolle } from '../domain/rollen.js'
 import { pruefPasswortSteaengkeit } from '../domain/passwort.js'
+
+/** true when `user` is the only active admin left. */
+async function istLetzterAdmin(user: typeof users.$inferSelect): Promise<boolean> {
+  if (!user.aktiv || !istAdmin(normalisiereRollen(user.rollen))) return false
+  const aktive = await getDb()
+    .select({ rollen: users.rollen })
+    .from(users)
+    .where(eq(users.aktiv, true))
+  return aktive.filter((u) => istAdmin(normalisiereRollen(u.rollen))).length <= 1
+}
 
 export async function userRoutes(app: FastifyInstance): Promise<void> {
   // ---------- GET /api/users ----------
@@ -103,7 +113,9 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
       const user = rows[0]
       if (!user) throw new NotFoundError('User', req.params.id)
 
-      const patch: Partial<typeof users.$inferInsert> = {}
+      const patch: Partial<Omit<typeof users.$inferInsert, 'tokenVersion'>> & {
+        tokenVersion?: SQL
+      } = {}
       const rollenInput = parsed.data.rollen ?? parsed.data.rolle
       if (rollenInput !== undefined) {
         const rollen = normalisiereRollen(rollenInput)
@@ -120,6 +132,15 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           message: 'Eigenen User nicht deaktivierbar',
         })
       }
+      // Without an active admin nobody could manage the installation any more.
+      const verliertAdmin =
+        parsed.data.aktiv === false || (patch.rollen !== undefined && !istAdmin(patch.rollen))
+      if (verliertAdmin && (await istLetzterAdmin(user))) {
+        return reply.code(400).send({
+          code: 'LAST_ADMIN',
+          message: 'Der letzte aktive Admin muss Admin bleiben',
+        })
+      }
       if (parsed.data.anzeigename !== undefined) patch.anzeigename = parsed.data.anzeigename
       if (parsed.data.password !== undefined) {
         // The one-time password an admin hands over follows the
@@ -131,6 +152,7 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         }
         patch.passwordHash = await argon2.hash(parsed.data.password, { type: argon2.argon2id })
         patch.mustChangePassword = true
+        patch.tokenVersion = sql`${users.tokenVersion} + 1`
       }
       if (Object.keys(patch).length === 0) {
         throw new ValidationError('body', 'keine Änderungen angegeben')
@@ -143,6 +165,14 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
           .update(refreshTokens)
           .set({ revokedAt: new Date() })
           .where(and(eq(refreshTokens.userId, req.params.id), isNull(refreshTokens.revokedAt)))
+      }
+      // An admin resets a password when the account may be in the wrong hands:
+      // keys created with it must not survive.
+      if (parsed.data.password !== undefined) {
+        await db
+          .update(apiKeys)
+          .set({ revokedAt: new Date() })
+          .where(and(eq(apiKeys.userId, req.params.id), isNull(apiKeys.revokedAt)))
       }
       return reply.code(204).send()
     },
@@ -162,18 +192,10 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(400).send({ code: 'SELF_DELETE', message: 'Eigenen User nicht löschbar' })
       }
       // Den letzten aktiven Admin nicht löschen
-      if (normalisiereRollen(user.rollen).includes('admin') && user.aktiv) {
-        const aktive = await db
-          .select({ id: users.id, rollen: users.rollen })
-          .from(users)
-          .where(eq(users.aktiv, true))
-        const anzahlAdmins = aktive.filter((u) => normalisiereRollen(u.rollen).includes('admin'))
-          .length
-        if (anzahlAdmins <= 1) {
-          return reply
-            .code(400)
-            .send({ code: 'LAST_ADMIN', message: 'Letzter aktiver Admin nicht löschbar' })
-        }
+      if (await istLetzterAdmin(user)) {
+        return reply
+          .code(400)
+          .send({ code: 'LAST_ADMIN', message: 'Letzter aktiver Admin nicht löschbar' })
       }
       // FK-Kaskaden: refresh_tokens, api_keys, einstellungen
       // datanorm_importe.benutzer_id -> SET NULL, audit/buchungen behalten die ID

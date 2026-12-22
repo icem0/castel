@@ -322,4 +322,46 @@ describe('Sync-Resolver — Storno-Kette', () => {
     expect(result.skipped).toEqual([{ id: 'x-1', reason: 'DUPLICATE_ID' }])
     expect(state.buchungen).toHaveLength(1)
   })
+
+  it('Menge, Artikel und Standort eines Stornos folgen aus dem Original', async () => {
+    const { resolvePush } = await import('../sync/resolver.js')
+    const state = makeState()
+    await resolvePush(
+      makeMockDb(state) as never,
+      [
+        buchungOp(basis('x-1')),
+        buchungOp(
+          basis('s-1', {
+            typ: 'storno',
+            menge: 500,
+            storno: false,
+            stornoVon: 'x-1',
+            artikelId: 'a-2',
+            standortId: 's-2',
+          }),
+        ),
+      ],
+      'u-1',
+      'user',
+    )
+    expect(row(state, 's-1')).toMatchObject({
+      menge: -10,
+      storno: true,
+      artikelId: 'a-1',
+      standortId: 's-1',
+    })
+  })
+
+  it('ein Storno vor seinem Original wird angenommen und zaehlt nie zum Bestand', async () => {
+    const { resolvePush } = await import('../sync/resolver.js')
+    const state = makeState()
+    const result = await resolvePush(
+      makeMockDb(state) as never,
+      [buchungOp(basis('s-1', { typ: 'storno', menge: -10, storno: false, stornoVon: 'x-1' }))],
+      'u-1',
+      'user',
+    )
+    expect(result.accepted).toEqual(['s-1'])
+    expect(row(state, 's-1').storno).toBe(true)
+  })
 })

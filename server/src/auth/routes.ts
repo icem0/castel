@@ -2,7 +2,7 @@
 
 import type { FastifyInstance } from 'fastify'
 import argon2 from 'argon2'
-import { and, eq, isNull, lt, ne, or } from 'drizzle-orm'
+import { and, eq, isNull, lt, ne, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb } from '../db/client.js'
 import { users } from '../db/schema.js'
@@ -73,7 +73,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const rollen = normalisiereRollen(user.rollen)
-    const tokens = await issueTokenPair(app, user.id, user.email, rollen, req.headers['user-agent'], geraetMerken)
+    const tokens = await issueTokenPair(app, user.id, user.email, rollen, req.headers['user-agent'], geraetMerken, user.tokenVersion)
     setRefreshCookie(req, reply, tokens.refreshPlain, geraetMerken)
 
     // Letzter Login speichern
@@ -148,6 +148,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       rollen,
       req.headers['user-agent'],
       row.geraetMerken,
+      user.tokenVersion,
       neueId,
     )
     setRefreshCookie(req, reply, tokens.refreshPlain, row.geraetMerken)
@@ -236,10 +237,15 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(400).send({ code: 'PASSWORTPOLICY', message: policyFehler })
       }
       const newHash = await argon2.hash(parsed.data.newPassword)
-      await db
+      const [aktualisiert] = await db
         .update(users)
-        .set({ passwordHash: newHash, mustChangePassword: false })
+        .set({
+          passwordHash: newHash,
+          mustChangePassword: false,
+          tokenVersion: sql`${users.tokenVersion} + 1`,
+        })
         .where(eq(users.id, u.sub))
+        .returning({ tokenVersion: users.tokenVersion })
       // Sign out every other device of this user: a password change is the
       // user's way to end sessions on a lost or shared device. The device
       // that changes the password stays signed in.
@@ -255,7 +261,16 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
             eigenerHash ? ne(refreshTokens.tokenHash, eigenerHash) : undefined,
           ),
         )
-      return reply.code(204).send()
+      // The JWT of this request just became invalid as well — hand out a new
+      // one so the device stays signed in even without a refresh cookie.
+      const token = await signiereJwt(
+        app,
+        user.id,
+        user.email,
+        normalisiereRollen(user.rollen),
+        aktualisiert?.tokenVersion ?? user.tokenVersion + 1,
+      )
+      return reply.send({ token })
     },
   )
 }
@@ -267,6 +282,24 @@ interface TokenPair {
   refreshPlain: string
 }
 
+async function signiereJwt(
+  app: FastifyInstance,
+  userId: string,
+  email: string,
+  rollen: Rolle[],
+  tokenVersion: number,
+): Promise<string> {
+  const payload: JwtPayload = {
+    sub: userId,
+    email,
+    rolle: legacyRolle(rollen),
+    rollen,
+    berechtigungen: await berechtigungenFuer(rollen),
+    tv: tokenVersion,
+  }
+  return app.jwt.sign(payload)
+}
+
 async function issueTokenPair(
   app: FastifyInstance,
   userId: string,
@@ -274,17 +307,11 @@ async function issueTokenPair(
   rollen: Rolle[],
   userAgent: string | undefined,
   geraetMerken: boolean,
+  tokenVersion: number,
   id: string = crypto.randomUUID(),
 ): Promise<TokenPair> {
   const db = getDb()
-  const payload: JwtPayload = {
-    sub: userId,
-    email,
-    rolle: legacyRolle(rollen),
-    rollen,
-    berechtigungen: await berechtigungenFuer(rollen),
-  }
-  const jwt = app.jwt.sign(payload)
+  const jwt = await signiereJwt(app, userId, email, rollen, tokenVersion)
   const refreshPlain = generateRefreshToken()
   const tokenHash = hashRefreshToken(refreshPlain)
 

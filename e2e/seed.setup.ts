@@ -36,7 +36,7 @@ setup('Datenbank anlegen: Admin, Lagerist, Beispielartikel', async ({ request })
     headers: { authorization: `Bearer ${lageristToken}` },
     data: { oldPassword: '', newPassword: LAGERIST.passwort },
   })
-  expect(pwRes.status(), await pwRes.text()).toBe(204)
+  expect(pwRes.status(), await pwRes.text()).toBe(200)
 })
 
 async function apiLogin(
